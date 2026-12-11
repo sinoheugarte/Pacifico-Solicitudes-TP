@@ -8,13 +8,48 @@ import * as V from './views.js?v=__V__';
 const RUTAS = { bandeja: V.bandeja, solicitud: V.detalle, asignar: V.asignarVista, dashboard: V.dashboard, reportes: V.reportes, ajustes: V.ajustes };
 const MENU = [['bandeja', '📥', 'Bandeja'], ['dashboard', '📊', 'Dashboard'], ['reportes', '📑', 'Reportes'], ['ajustes', '⚙️', 'Ajustes']];
 const root = () => $('#app');
+const VERSION_APP = '__V__';
+const temaBtns = () => { const t = document.documentElement.dataset.tema === 'claro' ? 'claro' : 'oscuro';
+  return `<div class="tema" role="group" aria-label="Tema"><button data-tema="oscuro" class="${t === 'oscuro' ? 'on' : ''}" title="Modo oscuro">🌙<span class="tt"> Oscuro</span></button><button data-tema="claro" class="${t === 'claro' ? 'on' : ''}" title="Modo claro">☀️<span class="tt"> Claro</span></button></div>`; };
+export function ponerTema(t) {
+  document.documentElement.dataset.tema = t;
+  try { localStorage.setItem('pst_tema', t); } catch { /* sin storage */ }
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'claro' ? '#eef2f8' : '#050b18');
+  $$('.tema button').forEach((b) => b.classList.toggle('on', b.dataset.tema === t));
+  if ($('#vista')) navegar(); // redibuja los gráficos con los colores del tema
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('.tema button'); if (b) ponerTema(b.dataset.tema); });
+
+/* Aviso de nueva versión (igual que en las otras apps): compara la versión publicada con la cargada. */
+async function revisarVersion() {
+  if (VERSION_APP.startsWith('__')) return; // copia local sin versionar
+  try {
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const { version } = await r.json();
+    if (version && version !== VERSION_APP && !document.getElementById('aviso-version')) {
+      const d = document.createElement('div');
+      d.id = 'aviso-version'; d.className = 'aviso-version'; d.setAttribute('role', 'status');
+      d.innerHTML = '<span>✨ Hay una nueva versión de la aplicación.</span><button class="btn">Actualizar</button><button class="x" aria-label="Cerrar">×</button>';
+      document.body.appendChild(d);
+      d.querySelector('.btn').onclick = async () => {
+        try { const regs = await navigator.serviceWorker?.getRegistrations?.(); await Promise.all((regs || []).map((g) => g.update())); } catch { /* */ }
+        location.reload();
+      };
+      d.querySelector('.x').onclick = () => d.remove();
+    }
+  } catch { /* sin conexión */ }
+}
+setInterval(revisarVersion, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarVersion(); });
 
 function marco() {
   root().innerHTML = `
     <aside class="lateral"><div class="marca"><img src="img/logo.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div></div>
       <nav>${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>
+      ${temaBtns()}
       <div class="usuario"><span class="av">${esc((state.user?.nombre || 'D')[0])}</span><div><b>${esc(state.user?.nombre || 'Demostración')}</b><small>${esc(state.user?.email || 'Datos de ejemplo')}</small></div></div></aside>
-    <header class="superior"><img src="img/logo.png" alt=""><b>Solicitudes TP</b><button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
+    <header class="superior"><img src="img/logo.png" alt=""><b>Solicitudes TP</b>${temaBtns()}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
     <main id="vista"></main>
     <nav class="inferior">${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
   $('[data-recargar]').onclick = async () => { await recargar(); navegar(); };
@@ -78,3 +113,4 @@ async function inicio() {
   pantallaLogin();
 }
 inicio();
+revisarVersion();
