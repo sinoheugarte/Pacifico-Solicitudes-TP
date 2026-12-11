@@ -1,5 +1,5 @@
 // Arranque, inicio de sesión, navegación y marco de la aplicación.
-import { state, esc, $, $$, toast, destruirGraficos, AUTORIZADOS } from './core.js?v=__V__';
+import { state, esc, $, $$, toast, modal, destruirGraficos, AUTORIZADOS } from './core.js?v=__V__';
 import * as G from './graph.js?v=__V__';
 import { cargar } from './datos.js?v=__V__';
 import { mostrarIntro } from './intro.js?v=__V__';
@@ -51,9 +51,10 @@ function marco() {
     <aside class="lateral"><div class="marca"><img src="img/logo.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div></div>
       <nav>${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>
       <button class="btn sec actualizar" data-recargar title="Volver a leer el Excel"><span>⟳</span> Actualizar datos</button>
+      ${instalada() ? '' : '<button class="btn sec actualizar b-instalar" title="Instalar como aplicación en este equipo"><span>📲</span> Instalar app</button>'}
       ${temaBtns()}
       <div class="usuario"><span class="av">${esc((state.user?.nombre || 'D')[0])}</span><div><b>${esc(state.user?.nombre || 'Demostración')}</b><small>${esc(state.user?.email || 'Datos de ejemplo')}</small></div></div></aside>
-    <header class="superior"><img src="img/logo.png" alt=""><b>Solicitudes TP</b>${temaBtns()}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
+    <header class="superior"><img src="img/logo.png" alt=""><b>Solicitudes TP</b>${temaBtns()}${instalada() ? '' : '<button class="btn ico b-instalar" title="Instalar app">📲</button>'}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
     <main id="vista"></main>
     <nav class="inferior">${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
   $$('[data-recargar]').forEach((b) => { b.onclick = async () => {
@@ -105,6 +106,7 @@ function pantallaLogin(err = '') {
     <img src="img/logo.png" alt=""><h1>Solicitudes de Transporte</h1><p>Aprobación de solicitudes y selección de transportistas</p>
     <button class="btn grande ms" data-login><svg viewBox="0 0 23 23" width="18" height="18"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>Ingresar con Microsoft 365</button>
     <button class="btn sec grande" data-demo>▶ Ver demostración</button>
+    ${instalada() ? '' : '<button class="btn sec grande b-instalar">📲 Instalar la app en este dispositivo</button>'}
     ${err ? `<p class="err">${esc(err)}</p>` : ''}<small>Pacífico Transportation S.A.C. · Pacífico Despachos S.A.C.</small></div></div>`;
   $('[data-login]').onclick = async (e) => { e.target.disabled = true; try { await G.login(); await entrar(false); } catch (er) { pantallaLogin(er.message); } };
   $('[data-demo]').onclick = () => entrar(true);
@@ -130,6 +132,45 @@ window.addEventListener('cambiar-modo', async () => {
   if (state.demo) { if (!G.haySesion()) { try { await G.login(); } catch (e) { toast(e.message, true); return; } } await entrar(false); }
   else await entrar(true);
 });
+
+/* ---------- App instalable (PWA en Windows / Android / iPhone) ---------- */
+const APK = 'https://github.com/sinoheugarte/Pacifico-Solicitudes-TP/releases/download/android/SolicitudesTP.apk';
+let avisoInstalar = window.__avisoInstalar || null;
+function instalada() { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor?.isNativePlatform?.(); }
+const esIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const esAndroid = () => /Android/i.test(navigator.userAgent);
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); avisoInstalar = e; avisoInstalacion(); });
+window.addEventListener('appinstalled', () => { avisoInstalar = null; $$('.b-instalar, #aviso-instalar').forEach((b) => b.remove()); toast('Aplicación instalada. Ábrela desde el ícono "Solicitudes TP".'); });
+const ol = (l) => `<ol style="margin:0;padding-left:20px;display:grid;gap:8px">${l.map((x) => `<li>${x}</li>`).join('')}</ol>`;
+function instalar() {
+  avisoInstalar = avisoInstalar || window.__avisoInstalar || null;
+  if (avisoInstalar) { avisoInstalar.prompt(); avisoInstalar.userChoice.finally(() => { avisoInstalar = null; window.__avisoInstalar = null; }); return; }
+  const ua = navigator.userAgent;
+  modal({ titulo: 'Instalar la aplicación', cancelar: null, cuerpo: esIOS()
+    ? ol(['Abre esta página en <b>Safari</b>.', 'Toca <b>Compartir</b> (el cuadro con la flecha hacia arriba).', 'Elige <b>"Agregar a inicio"</b> y confirma con <b>Agregar</b>.', 'Abre <b>Solicitudes TP</b> desde el ícono en tu pantalla de inicio.'])
+    : esAndroid()
+      ? `<p style="margin:0 0 10px"><a class="btn" href="${APK}" rel="noopener">⬇ Descargar la app de Android (APK)</a></p>${ol(['Abre el archivo descargado <b>SolicitudesTP.apk</b>.', 'Si lo pide, permite <b>"Instalar apps desconocidas"</b> para Chrome o Archivos.', 'Pulsa <b>Instalar</b> y abre <b>Solicitudes TP</b>.'])}<p class="sutil" style="margin:12px 0 0">Otra opción: menú <b>⋮</b> de Chrome → <b>"Instalar aplicación"</b>.</p>`
+      : /Edg\//.test(ua)
+        ? ol(['Haz clic en el menú <b>…</b> (arriba a la derecha de Edge).', 'Elige <b>Aplicaciones</b> → <b>"Instalar este sitio como una aplicación"</b>.', 'Confirma con <b>Instalar</b>. Quedará en el menú Inicio y podrás anclarla a la barra de tareas.']) + '<p class="sutil" style="margin:12px 0 0">También aparece un ícono de instalar ⊕ al final de la barra de direcciones.</p>'
+        : /Chrome\//.test(ua)
+          ? ol(['Haz clic en el ícono de instalar <b>⊕</b> al final de la barra de direcciones,', 'o en el menú <b>⋮</b> → <b>Transmitir, guardar y compartir</b> → <b>"Instalar página como aplicación"</b>.', 'Confirma con <b>Instalar</b>. Quedará en el menú Inicio y en el escritorio.'])
+          : '<p style="margin:0">Para instalarla como aplicación en Windows abre esta página en <b>Microsoft Edge</b> o <b>Google Chrome</b> (Firefox no permite instalar aplicaciones web) y vuelve a pulsar <b>Instalar app</b>.</p>' });
+}
+/* Aviso flotante (como el de actualización): una vez por semana si la app no está instalada */
+function avisoInstalacion() {
+  if (instalada() || document.getElementById('aviso-instalar') || document.getElementById('aviso-version')) return;
+  if (!avisoInstalar && !esAndroid()) return; // en PC solo cuando el navegador permite instalar
+  try { if (Date.now() - +(localStorage.getItem('pst_aviso_inst') || 0) < 7 * 864e5) return; } catch { /* */ }
+  const d = document.createElement('div');
+  d.id = 'aviso-instalar'; d.className = 'aviso-version instalar'; d.setAttribute('role', 'status');
+  d.innerHTML = `<span>📲 Instala <b>Solicitudes TP</b> como aplicación ${esAndroid() ? 'en tu celular' : 'en este equipo'}: se abre en su propia ventana y desde el menú Inicio.</span><button class="btn" data-inst>Instalar</button><button class="x" aria-label="Cerrar">×</button>`;
+  document.body.appendChild(d);
+  const cerrar = () => { try { localStorage.setItem('pst_aviso_inst', String(Date.now())); } catch { /* */ } d.remove(); };
+  d.querySelector('[data-inst]').onclick = () => { cerrar(); instalar(); };
+  d.querySelector('.x').onclick = cerrar;
+}
+document.addEventListener('click', (e) => { if (e.target.closest('.b-instalar')) instalar(); });
+setTimeout(avisoInstalacion, 8000);
 
 async function inicio() {
   if (G.esRetornoLogin()) { root().innerHTML = '<div class="login"><div class="login-c">Completando inicio de sesión…</div></div>'; return; }

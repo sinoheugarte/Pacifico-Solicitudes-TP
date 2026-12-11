@@ -247,8 +247,11 @@ export function ajustes() {
         ${[['spSite', 'Sitio de SharePoint'], ['excel', 'Archivo Excel (ruta en Documentos)'], ['tablaForms', 'Tabla de respuestas del Forms'], ['tablaControl', 'Tabla Control'], ['tablaTransp', 'Tabla Transportistas'], ['lista', 'Lista de acciones']].map(([k, t]) => `<label>${t}<input class="inp" data-cfg="${k}" value="${esc(c[k])}"></label>`).join('')}
         <div class="fila"><button class="btn" data-guardar>Guardar</button></div></div>
       <div class="card"><h3>Autorizados</h3><ul class="lst">${AUTORIZADOS.map((a) => `<li><b>${esc(a.nombre)}</b> · ${esc(a.email)}</li>`).join('')}</ul></div>
-      <div class="card"><h3>Instalar la app</h3><p>📱 <b>Android:</b> descarga el APK desde <a href="https://github.com/sinoheugarte/Pacifico-Solicitudes-TP/releases/tag/android" target="_blank" rel="noopener">GitHub · Releases</a>.</p>
-        <p>🍎 <b>iPhone:</b> abre esta página en Safari → Compartir → <b>Agregar a inicio</b>.</p><p>💻 <b>PC:</b> en Edge o Chrome, ícono de instalar en la barra de direcciones.</p></div>
+      <div class="card"><h3>Instalar la app</h3>
+        <p>💻 <b>Windows:</b> en Edge o Chrome se instala como aplicación (menú Inicio y barra de tareas).</p>
+        <p>📱 <b>Android:</b> <a href="https://github.com/sinoheugarte/Pacifico-Solicitudes-TP/releases/download/android/SolicitudesTP.apk" rel="noopener">descargar SolicitudesTP.apk</a>.</p>
+        <p>🍎 <b>iPhone:</b> abre esta página en Safari → Compartir → <b>Agregar a inicio</b>.</p>
+        <div class="fila"><button class="btn b-instalar">📲 Instalar en este dispositivo</button></div></div>
     </div>`;
   $('[data-guardar]').onclick = () => { const n = { ...c }; $$('[data-cfg]').forEach((i) => { n[i.dataset.cfg] = i.value.trim(); }); G.setCfg(n); toast('Ajustes guardados. Vuelve a iniciar sesión.'); };
   $('[data-modo]').onclick = () => window.dispatchEvent(new CustomEvent('cambiar-modo'));
