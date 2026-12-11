@@ -239,3 +239,5 @@ tr:hover td{background:rgba(56,189,248,.06)}
 :root[data-tema="claro"] .cab p{color:#dbeafe}
 :root[data-tema="claro"] .cab .pill{background:rgba(255,255,255,.18);color:#fff}
 :root[data-tema="claro"] .cab .btn.sec{color:#fff;border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.1)}
+*{scrollbar-color:rgba(148,163,184,.35) transparent;scrollbar-width:thin}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:rgba(148,163,184,.35);border-radius:10px}::-webkit-scrollbar-track{background:transparent}

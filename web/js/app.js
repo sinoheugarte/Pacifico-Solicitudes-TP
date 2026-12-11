@@ -65,10 +65,30 @@ function navegar() {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
-async function recargar() {
-  try { await cargar(); toast(state.demo ? 'Datos de demostración cargados' : 'Datos actualizados'); }
-  catch (e) { toast(`No se pudieron leer los datos: ${e.message}`, true); }
+async function recargar(silencioso = false) {
+  const firma = () => state.solicitudes.map((s) => `${s.id}:${s.estado}:${s.transportistas.join(',')}`).join('|');
+  const antes = new Set(state.solicitudes.map((s) => s.id)), f0 = firma();
+  try {
+    await cargar();
+    const nuevas = antes.size ? state.solicitudes.filter((s) => !antes.has(s.id)) : [];
+    if (nuevas.length) toast(nuevas.length === 1 ? `🆕 Nueva solicitud: N° Orden ${nuevas[0].orden} · ${nuevas[0].cliente}` : `🆕 ${nuevas.length} solicitudes nuevas`);
+    else if (!silencioso) toast(state.demo ? 'Datos de demostración cargados' : 'Datos actualizados');
+    return firma() !== f0;
+  } catch (e) { if (!silencioso) toast(`No se pudieron leer los datos: ${e.message}`, true); return false; }
 }
+/* Actualización automática (datos reales): cada 60 s con la app visible y al volver a ella.
+   Las solicitudes nuevas del Forms aparecen solas; sólo se redibuja la Bandeja o el Dashboard
+   para no interrumpir a quien está aprobando o asignando. */
+let ultimaCarga = 0;
+async function autoActualizar() {
+  if (state.demo || document.hidden || !$('#vista') || Date.now() - ultimaCarga < 50000) return;
+  ultimaCarga = Date.now();
+  const cambio = await recargar(true);
+  const ruta = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?')[0];
+  if (cambio && ['bandeja', 'dashboard'].includes(ruta) && !document.querySelector('.modal-fondo')) navegar();
+}
+setInterval(autoActualizar, 60000);
+document.addEventListener('visibilitychange', autoActualizar);
 
 function pantallaLogin(err = '') {
   root().innerHTML = `<div class="login"><div class="login-c">

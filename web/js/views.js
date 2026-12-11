@@ -29,7 +29,7 @@ export function bandeja(params) {
   const pintar = () => {
     const q = filtro.q.toLowerCase();
     const l = state.solicitudes.filter((s) => (filtro.tab === 'TODAS' || s.estado === filtro.tab) && (!q || [s.orden, s.cliente, s.mercancia, s.solicitante, s.tipoCarga].join(' ').toLowerCase().includes(q)));
-    $('.lista').innerHTML = l.length ? l.slice(0, 120).map((s, i) => `
+    $('.lista').innerHTML = l.length ? l.map((s, i) => `
       <a class="item" href="#/solicitud?id=${s.id}" style="animation-delay:${Math.min(i, 12) * 35}ms">
         <div class="item-a"><b>N° Orden ${esc(s.orden)}</b>${pill(s.estado)}</div>
         <div class="item-c">${esc(s.cliente)} · ${esc(s.tipoCarga)}</div>
@@ -123,17 +123,19 @@ export function asignarVista(params) {
 }
 
 /* ================================ DASHBOARD ================================ */
-let rango = 30;
+let rango = 0; // 0 = todo el historial
 export function dashboard() {
   destruirGraficos();
-  const desde = new Date(Date.now() - rango * 864e5);
+  const fechas = state.solicitudes.map((s) => s.fechaSol).filter(Boolean);
+  const desde = rango ? new Date(Date.now() - rango * 864e5) : new Date(Math.min(...fechas, Date.now()));
+  desde.setHours(0, 0, 0, 0);
   const l = state.solicitudes.filter((s) => s.fechaSol >= desde);
   const m = metricas(l);
   const K = [['Solicitudes', m.total, '📥'], ['Por aprobar', m.pendientes, '⏳'], ['Por asignar', m.porAsignar, '🚚'], ['Enviadas', m.enviadas, '✅'],
     ['Tasa de aprobación', m.tasaAprob === null ? '—' : `${num(m.tasaAprob * 100, 1)} %`, '📈'], ['T. prom. aprobación', horasTxt(m.tAprob), '⏱'], ['T. prom. asignación', horasTxt(m.tAsig), '⚡'], ['Rechazadas', m.rechazadas, '✕']];
   vista().innerHTML = `
     <section class="hero"><div><h1>Dashboard</h1><p>Indicadores de solicitudes, aprobaciones y asignaciones</p></div>
-      <div class="seg">${[7, 30, 90, 365].map((d) => `<button class="${d === rango ? 'on' : ''}" data-r="${d}">${d === 365 ? '1 año' : `${d} días`}</button>`).join('')}</div></section>
+      <div class="seg">${[7, 30, 90, 365, 0].map((d) => `<button class="${d === rango ? 'on' : ''}" data-r="${d}">${d === 0 ? 'Todo' : d === 365 ? '1 año' : `${d} días`}</button>`).join('')}</div></section>
     <div class="kpis">${K.map(([t, v, i], k) => `<div class="kpi" style="animation-delay:${k * 50}ms"><span class="ki">${i}</span><b data-cuenta="${typeof v === 'number' ? v : ''}">${v}</b><span>${t}</span></div>`).join('')}</div>
     <div class="graficos">
       <div class="g ancho"><h3>Solicitudes por día</h3><div class="gc"><canvas data-titulo="Solicitudes por día" id="gDia"></canvas></div></div>
@@ -162,7 +164,7 @@ export function dashboard() {
   barras('#gTr', orden(m.porTransp).slice(0, 10), '#34d399');
   const aut = orden(m.porDecisor);
   grafico($('#gAut'), { type: 'bar', data: { labels: aut.map(([k]) => k), datasets: [{ data: aut.map(([, v]) => v), backgroundColor: PALETA, borderRadius: 10 }] }, options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
-  $('[data-exp]').onclick = () => X.menu({ titulo: 'Dashboard de Solicitudes de Transporte', subtitulo: `Últimos ${rango} días`, kpis: K.map(([t, v]) => [t, v]), graficos: $$('.graficos canvas'), tabla: tablaSolicitudes(l) });
+  $('[data-exp]').onclick = () => X.menu({ titulo: 'Dashboard de Solicitudes de Transporte', subtitulo: rango ? `Últimos ${rango} días` : 'Todo el historial', kpis: K.map(([t, v]) => [t, v]), graficos: $$('.graficos canvas'), tabla: tablaSolicitudes(l) });
 }
 function contar() {
   $$('[data-cuenta]').forEach((el) => { const fin = +el.dataset.cuenta; if (!el.dataset.cuenta) return; const t0 = performance.now();
@@ -172,7 +174,8 @@ function contar() {
 /* ================================ REPORTES ================================ */
 export function reportes() {
   destruirGraficos();
-  const hoy = isoDia(new Date()), hace = isoDia(new Date(Date.now() - 30 * 864e5));
+  const fechas = state.solicitudes.map((s) => s.fechaSol).filter(Boolean);
+  const hoy = isoDia(new Date()), hace = isoDia(fechas.length ? new Date(Math.min(...fechas)) : new Date(Date.now() - 30 * 864e5));
   const opc = (l) => [...new Set(l)].filter(Boolean).sort().map((x) => `<option>${esc(x)}</option>`).join('');
   vista().innerHTML = `
     <section class="hero"><div><h1>Reportes</h1><p>Arma el reporte, revísalo y compártelo en Excel, PowerPoint, PDF o HTML, por correo o WhatsApp</p></div></section>
@@ -204,7 +207,7 @@ export function reportes() {
     $('#rep').innerHTML = `<div class="rep"><header><div><h2>${esc(rep.titulo)}</h2><p>${esc(rep.subtitulo)}</p></div><button class="btn" data-exp>⇪ Exportar y compartir</button></header>
       <div class="kpis chico">${rep.kpis.map(([k, v]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
       ${rep.tabla.filas.length > 1 && (tipo === 'transp' || tipo === 'cliente') ? '<div class="g"><div class="gc"><canvas id="gRep"></canvas></div></div>' : ''}
-      <div class="tabla"><table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.slice(0, 300).map((f) => `<tr>${f.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${rep.tabla.cols.length}">Sin datos en el rango</td></tr>`}</tbody></table></div></div>`;
+      <div class="tabla"><table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.map((f) => `<tr>${f.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${rep.tabla.cols.length}">Sin datos en el rango</td></tr>`}</tbody></table></div></div>`;
     const cv = $('#gRep');
     if (cv) { cv.dataset.titulo = rep.titulo; grafico(cv, { type: 'bar', data: { labels: rep.tabla.filas.map((f) => f[0]), datasets: [{ data: rep.tabla.filas.map((f) => f[1]), backgroundColor: PALETA, borderRadius: 8 }] }, options: { plugins: { legend: { display: false } } } }); rep.graficos = [cv]; }
     $('#rep [data-exp]').onclick = () => X.menu(rep);
