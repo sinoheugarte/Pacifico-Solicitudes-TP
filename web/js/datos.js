@@ -136,7 +136,20 @@ async function cargarReal() {
     s.transportistas = String(buscar(c, ['transportista']) || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
     s.fechaEnvio = excelFecha(buscar(c, ['fecha envio'])); s.asignadoPor = buscar(c, ['asignado por']);
     return s;
-  }).sort((a, b) => (b.fechaSol || 0) - (a.fechaSol || 0));
+  }).map(aplicarRecientes).sort((a, b) => (b.fechaSol || 0) - (a.fechaSol || 0));
+}
+
+/* Decisiones y asignaciones hechas en esta app: se muestran al instante y se mantienen hasta que el Excel
+   (vía espejo) las refleje, para que una recarga no "devuelva" la solicitud a su estado anterior. */
+const recientes = new Map(); // id → { cambios, previo (estado antes de la acción), hasta }
+function recordar(s, previo, cambios) {
+  recientes.set(String(s.id), { cambios, previo, hasta: Date.now() + 10 * 6e4 });
+}
+function aplicarRecientes(s) {
+  const r = recientes.get(String(s.id));
+  if (!r) return s;
+  if (Date.now() > r.hasta || s.estado !== r.previo) { recientes.delete(String(s.id)); return s; }
+  return Object.assign(s, r.cambios);
 }
 
 export async function cargar() {
@@ -178,13 +191,16 @@ const conexionActiva = () => { if (!state.demo && !G.getCfg().acciones) throw ne
 export async function decidir(s, decision, motivo) {
   conexionActiva();
   if (!state.demo) await G.crearAccion({ Title: s.id, TipoAccion: 'DECISION', Decision: decision, Motivo: motivo || '', EstadoAccion: 'PENDIENTE' });
-  s.estado = decision === 'aprobar' ? 'APROBADA' : 'RECHAZADA';
-  s.decididoPor = state.user?.nombre || 'Usuario'; s.fechaDecision = new Date(); s.motivo = motivo || '';
+  const previo = s.estado;
+  Object.assign(s, { estado: decision === 'aprobar' ? 'APROBADA' : 'RECHAZADA', decididoPor: state.user?.nombre || 'Usuario', fechaDecision: new Date(), motivo: motivo || '' });
+  recordar(s, previo, { estado: s.estado, decididoPor: s.decididoPor, fechaDecision: s.fechaDecision, motivo: s.motivo });
 }
 export async function asignar(s, items) {
   conexionActiva();
   if (!state.demo) await G.crearAccion({ Title: s.id, TipoAccion: 'ASIGNACION', Items: JSON.stringify(items.map((x) => ({ n: x.nombre, t: '1', i: x.instrucciones || '' }))), EstadoAccion: 'PENDIENTE' });
-  s.estado = 'ENVIADO'; s.transportistas = items.map((x) => x.nombre); s.fechaEnvio = new Date(); s.asignadoPor = state.user?.nombre || 'Usuario';
+  const previo = s.estado;
+  Object.assign(s, { estado: 'ENVIADO', transportistas: items.map((x) => x.nombre), fechaEnvio: new Date(), asignadoPor: state.user?.nombre || 'Usuario' });
+  recordar(s, previo, { estado: s.estado, transportistas: s.transportistas, fechaEnvio: s.fechaEnvio, asignadoPor: s.asignadoPor });
 }
 
 /* ------------------------------ indicadores ------------------------------ */

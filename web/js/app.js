@@ -83,18 +83,20 @@ async function recargar(silencioso = false) {
     return firma() !== f0;
   } catch (e) { if (!silencioso) toast(`No se pudieron leer los datos: ${e.message}`, true); return false; }
 }
-/* Actualización automática (datos reales): cada 60 s con la app visible y al volver a ella.
+/* Actualización automática (datos reales): cada 20 s si se lee el espejo datos.json (liviano), cada 60 s si se
+   lee el Excel completo; con la app visible y al volver a ella.
    Las solicitudes nuevas del Forms aparecen solas; sólo se redibuja la Bandeja o el Dashboard
    para no interrumpir a quien está aprobando o asignando. */
 let ultimaCarga = 0;
 async function autoActualizar() {
-  if (state.demo || document.hidden || !$('#vista') || Date.now() - ultimaCarga < 50000) return;
+  const cada = state.fuente?.tipo === 'espejo' ? 18000 : 55000;
+  if (state.demo || document.hidden || !$('#vista') || Date.now() - ultimaCarga < cada) return;
   ultimaCarga = Date.now();
   const cambio = await recargar(true);
   const ruta = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?')[0];
   if (cambio && ['bandeja', 'dashboard', 'panel'].includes(ruta) && !document.querySelector('.modal-fondo')) navegar();
 }
-setInterval(autoActualizar, 60000);
+setInterval(autoActualizar, 20000);
 document.addEventListener('visibilitychange', autoActualizar);
 
 function pantallaLogin(err = '') {
