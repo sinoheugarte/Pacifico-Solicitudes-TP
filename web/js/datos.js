@@ -60,6 +60,9 @@ function generarDemo() {
       solicitante: pick(SOLIC), estado,
       decididoPor: fDec ? aut.nombre : '', fechaDecision: fDec, motivo: estado === 'RECHAZADA' ? 'Faltan documentos de la carga.' : '',
       transportistas: ts, fechaEnvio: fEnv, asignadoPor: fEnv ? pick(AUTORIZADOS).nombre : '',
+      asignacion: ts.map((nombre, k) => ({ nombre, instrucciones: ts.length > 1
+        ? `${['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][(serv.getDay() + 5 + k) % 6]} ${new Date(serv.getTime() + k * 864e5).getDate()}: 1 contenedor (${k ? '10:00' : '08:00'} am)`
+        : r() < 0.5 ? 'Presentarse 30 min antes con EPP completo.' : '' })),
     });
   }
   return lista;
@@ -147,6 +150,34 @@ async function leerNuevas(idsForms) {
   try { return (await G.leerCarpetaJSON('nuevas', idsForms)).map((x) => filaDeRespuesta(x.nombre, x.data)); } catch { return []; }
 }
 
+/* Asignaciones (transportistas e indicaciones de cada uno). Fuentes, de mayor a menor prioridad:
+   1) "asignaciones/<id>.json" que guardan los flujos al enviar la Orden de Servicio (correo o app)
+   2) la lista Acciones (asignaciones hechas desde la app y ya procesadas) */
+const itemsAsig = (arr) => (Array.isArray(arr) ? arr : []).map((x) => ({
+  nombre: String(x.n ?? x.nombre ?? x.transportista ?? x.Nombre ?? '').trim(),
+  instrucciones: String(x.i ?? x.instrucciones ?? x.indicaciones ?? x.Instrucciones ?? '').trim(),
+})).filter((x) => x.nombre);
+const jsonSeguro = (v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
+async function leerAsignaciones() {
+  const mapa = new Map();
+  try {
+    const acc = await G.leerAcciones(300);
+    for (const a of acc.slice().reverse()) { // de la más antigua a la más reciente: queda la última
+      if (a.TipoAccion !== 'ASIGNACION' || a.EstadoAccion !== 'PROCESADO') continue;
+      const it = itemsAsig(jsonSeguro(a.Items));
+      if (it.length) mapa.set(String(a.Title), { items: it, fuente: 'app', fecha: a.creado ? new Date(a.creado) : null });
+    }
+  } catch { /* sin lista */ }
+  try {
+    for (const { nombre, data } of await G.leerCarpetaJSON('asignaciones')) {
+      const d = jsonSeguro(data) || {};
+      const it = itemsAsig(Array.isArray(d) ? d : jsonSeguro(d.items) || d.Marcados || d.marcados);
+      if (it.length) mapa.set(String(d.id ?? nombre.replace(/\.json$/i, '')), { items: it, fuente: 'flujo', fecha: d.fecha ? new Date(d.fecha) : null });
+    }
+  } catch { /* sin carpeta */ }
+  return mapa;
+}
+
 async function cargarReal() {
   const cfg = G.getCfg();
   const esp = await leerEspejo();
@@ -154,7 +185,8 @@ async function cargarReal() {
   const [forms, control, transp] = esp ? [esp.forms, esp.control, esp.transp]
     : await Promise.all([G.leerTabla(cfg.tablaForms), G.leerTabla(cfg.tablaControl), G.leerTabla(cfg.tablaTransp)]);
   const idsForms = new Set(forms.map((f) => String(f[Object.keys(f).find((x) => norm(x) === 'id')] ?? '')));
-  forms.push(...(await leerNuevas(idsForms)).filter((f) => !idsForms.has(f.Id)));
+  const [nuevas, asignaciones] = await Promise.all([leerNuevas(idsForms), leerAsignaciones()]);
+  forms.push(...nuevas.filter((f) => !idsForms.has(f.Id)));
   const ctrl = new Map(control.map((c) => [String(buscar(c, ['id respuesta'])), c]));
   state.transportistas = transp.map((t) => buscar(t, ['nombre'])).filter(Boolean);
   return forms.map((f) => {
@@ -170,6 +202,8 @@ async function cargarReal() {
     s.decididoPor = buscar(c, ['decidido por']); s.fechaDecision = excelFecha(buscar(c, ['fecha decision']));
     s.motivo = buscar(c, ['motivo']);
     s.transportistas = String(buscar(c, ['transportista']) || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+    const asg = asignaciones.get(String(id));
+    s.asignacion = asg ? asg.items : s.transportistas.map((nombre) => ({ nombre, instrucciones: '' }));
     s.fechaEnvio = excelFecha(buscar(c, ['fecha envio'])); s.asignadoPor = buscar(c, ['asignado por']);
     return s;
   }).map(aplicarRecientes).sort((a, b) => (b.fechaSol || 0) - (a.fechaSol || 0));
@@ -246,8 +280,9 @@ export async function asignar(s, items) {
   conexionActiva();
   if (!state.demo) await G.crearAccion({ Title: s.id, TipoAccion: 'ASIGNACION', Items: JSON.stringify(items.map((x) => ({ n: x.nombre, t: '1', i: x.instrucciones || '' }))), EstadoAccion: 'PENDIENTE' });
   const previo = s.estado;
-  Object.assign(s, { estado: 'ENVIADO', transportistas: items.map((x) => x.nombre), fechaEnvio: new Date(), asignadoPor: state.user?.nombre || 'Usuario' });
-  recordar(s, previo, { estado: s.estado, transportistas: s.transportistas, fechaEnvio: s.fechaEnvio, asignadoPor: s.asignadoPor });
+  Object.assign(s, { estado: 'ENVIADO', transportistas: items.map((x) => x.nombre), fechaEnvio: new Date(), asignadoPor: state.user?.nombre || 'Usuario',
+    asignacion: items.map((x) => ({ nombre: x.nombre, instrucciones: x.instrucciones || '' })) });
+  recordar(s, previo, { estado: s.estado, transportistas: s.transportistas, fechaEnvio: s.fechaEnvio, asignadoPor: s.asignadoPor, asignacion: s.asignacion });
 }
 
 /* ------------------------------ indicadores ------------------------------ */

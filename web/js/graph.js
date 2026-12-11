@@ -167,16 +167,22 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 const rutaItem = async (nombre) => `drives/${await drive()}/root:/${enc(`${getCfg().carpeta}/${nombre}`)}`;
 
 /** Lee los JSON de una subcarpeta (p. ej. "nuevas"), omitiendo los nombres indicados. Carpeta inexistente → []. */
+const cacheCarpeta = new Map(); // "sub/nombre" → { lmd, data }: solo se descarga lo nuevo o modificado
 export async function leerCarpetaJSON(sub, omitir = new Set()) {
-  const r = await g(`${await rutaItem(sub)}:/children?$top=999&$select=name,id,@microsoft.graph.downloadUrl`, { raw: true });
+  const r = await g(`${await rutaItem(sub)}:/children?$top=999&$select=name,id,lastModifiedDateTime,@microsoft.graph.downloadUrl`, { raw: true });
   if (r.status === 404) return [];
   if (!r.ok) throw new Error(`No se pudo leer la carpeta ${sub} (${r.status})`);
   const items = ((await r.json()).value || []).filter((x) => /\.json$/i.test(x.name) && !omitir.has(x.name.replace(/\.json$/i, '')));
   const out = await Promise.all(items.map(async (x) => {
+    const k = `${sub}/${x.name}`, c = cacheCarpeta.get(k);
+    if (c && c.lmd === x.lastModifiedDateTime) return { nombre: x.name, data: c.data };
     try {
       const u = x['@microsoft.graph.downloadUrl'];
       const d = u ? await fetch(u, { cache: 'no-store' }) : await g(`drives/${await drive()}/items/${x.id}/content`, { raw: true });
-      return d.ok ? { nombre: x.name, data: JSON.parse(await d.text()) } : null;
+      if (!d.ok) return null;
+      const data = JSON.parse((await d.text()).replace(/^\uFEFF/, ''));
+      cacheCarpeta.set(k, { lmd: x.lastModifiedDateTime, data });
+      return { nombre: x.name, data };
     } catch { return null; }
   }));
   return out.filter(Boolean);

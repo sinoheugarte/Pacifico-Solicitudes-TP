@@ -336,3 +336,10 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
   .dec-b{width:100%;margin-left:0}.dec-b .btn{flex:1;min-width:0}
   .decision .btn[data-env]{min-width:0}
 }
+/* Orden de servicio enviada: transportistas e indicaciones */
+.asig{margin:0 0 18px;padding:16px 18px;border-radius:var(--rad);background:linear-gradient(135deg,rgba(16,185,129,.12),rgba(56,189,248,.08));border:1px solid rgba(16,185,129,.35)}
+.asig-cab{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:12px}
+.asig-cab h3{margin:0;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#34d399}.asig-cab span{font-size:13px;opacity:.8}
+.asig-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.asig-t{padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--linea)}
+.asig-t b{display:block;font-size:15px;margin-bottom:4px}.asig-t p{margin:0;font-size:13.5px;line-height:1.45;white-space:pre-wrap}

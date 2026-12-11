@@ -64,6 +64,7 @@ export function detalle(params) {
       <p>${pill(s.estado)} Solicitado ${fechaHora(s.fechaSol)} por ${esc(s.solicitante)}</p></div>
       <button class="btn sec" data-exp>⇪ Exportar</button></section>
     ${linea(s)}
+    ${bloqueAsignacion(s)}
     <div class="detalle">${secciones.map(bloque).join('')}</div>
     ${puede ? `<div class="decision"><div class="dec-info"><b>Decisión</b><span>Aprueba la solicitud o recházala indicando el motivo.</span></div>
       <div class="dec-motivo"><textarea class="inp" id="motivo" rows="1" placeholder="Motivo del rechazo (obligatorio solo si rechaza)"></textarea></div>
@@ -88,6 +89,13 @@ export function detalle(params) {
   };
   $('[data-apr]')?.addEventListener('click', () => hacer('aprobar'));
   $('[data-rec]')?.addEventListener('click', () => hacer('rechazar'));
+}
+/* Transportistas asignados y las indicaciones que recibió cada uno en su Orden de Servicio */
+function bloqueAsignacion(s) {
+  const l = (s.asignacion && s.asignacion.length ? s.asignacion : s.transportistas.map((nombre) => ({ nombre, instrucciones: '' })));
+  if (!l.length) return '';
+  return `<section class="asig"><div class="asig-cab"><h3>🚚 Orden de servicio enviada</h3><span>${s.fechaEnvio ? `${fechaHora(s.fechaEnvio)} · ` : ''}${s.asignadoPor ? `por ${esc(s.asignadoPor)}` : ''}</span></div>
+    <div class="asig-l">${l.map((x) => `<div class="asig-t"><b>${esc(x.nombre)}</b>${x.instrucciones ? `<p>${esc(x.instrucciones)}</p>` : '<p class="sutil">Sin indicaciones adicionales.</p>'}</div>`).join('')}</div></section>`;
 }
 function linea(s) {
   const pasos = [['📝', 'Solicitud', fechaHora(s.fechaSol), true], [s.estado === 'RECHAZADA' ? '✕' : '✓', s.estado === 'RECHAZADA' ? 'Rechazada' : 'Aprobación', s.fechaDecision ? `${fechaHora(s.fechaDecision)} · ${s.decididoPor}` : 'Pendiente', !!s.fechaDecision],

@@ -50,10 +50,19 @@ const tipo = (t) => (/suelta|^cs$/i.test(String(t)) ? 'CS' : /conten|^ct$/i.test
 function programadas() {
   const deForms = state.solicitudes.filter((s) => s.fechaServ && !['RECHAZADA', 'SIN REGISTRO'].includes(s.estado)).flatMap((s) => {
     const o = { id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado, transp: s.transportistas.join(', '), c20: cant(s.c20), c40: cant(s.c40) };
-    // Si en Observaciones se indica la programación (fechas, horas y cantidades), se reparte en esos retiros
-    const partes = programacionObs(s.obs, s.fechaSol || s.fechaServ, { c20: o.c20, c40: o.c40, ct: o.tipo === 'CT', horaBase: o.hora });
+    const ref = s.fechaSol || s.fechaServ, ct = o.tipo === 'CT';
+    // 1) Indicaciones dadas a cada transportista al asignar (tienen prioridad: es lo que realmente se coordinó)
+    let r20 = o.c20, r40 = o.c40, partes = [];
+    for (const a of s.asignacion || []) {
+      const p = programacionObs(a.instrucciones, ref, { c20: r20, c40: r40, ct, horaBase: o.hora });
+      p.forEach((x) => { r20 = Math.max(0, r20 - x.c20); r40 = Math.max(0, r40 - x.c40); });
+      partes.push(...p.map((x) => ({ ...x, transp: a.nombre, fuente: 'indicaciones al transportista' })));
+    }
+    // 2) Si no, la programación escrita en Observaciones (fechas, horas y cantidades)
+    if (!partes.length) partes = programacionObs(s.obs, ref, { c20: o.c20, c40: o.c40, ct, horaBase: o.hora }).map((x) => ({ ...x, transp: o.transp, fuente: 'Observaciones' }));
     if (!partes.length) return [o];
-    return partes.map((p, i) => ({ ...o, fecha: p.fecha, hora: p.hora, c20: p.c20, c40: p.c40, parte: `${i + 1}/${partes.length}`, viajes: p.n }));
+    partes.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora));
+    return partes.map((p, i) => ({ ...o, fecha: p.fecha, hora: p.hora, c20: p.c20, c40: p.c40, transp: p.transp, fuente: p.fuente, parte: `${i + 1}/${partes.length}`, viajes: p.n }));
   });
   const man = (state.manuales || []).filter((m) => m.fecha).map((m) => ({ ...m, origen: 'manual', hora: hora(m.hora), cliente: normCli(m.cliente), tipo: tipo(m.tipo), c20: cant(m.c20), c40: cant(m.c40) }));
   return [...deForms, ...man];
@@ -86,7 +95,7 @@ export function panel() {
   const puede = esAutorizado();
   const chip = (o) => {
     const c = colorCliente(o.cliente);
-    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}${o.parte ? ` · retiro ${o.parte} según Observaciones` : ''}`)}">
+    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}${o.parte ? ` · retiro ${o.parte} según ${o.fuente}` : ''}`)}">
       <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
   };
   $('#vista').innerHTML = `
