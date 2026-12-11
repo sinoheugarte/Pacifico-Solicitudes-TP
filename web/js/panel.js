@@ -41,14 +41,16 @@ const hora = (v) => {
   const s = /^(\d{1,2})\s*(am|pm)?$/i.exec(String(v).trim()); if (s) { let hh = +s[1]; if (/pm/i.test(s[2] || '') && hh < 12) hh += 12; return `${String(hh).padStart(2, '0')}:00`; }
   return String(v).trim();
 };
+const cant = (v) => { const n = parseInt(String(v ?? '').replace(/[^\d]/g, ''), 10); return n > 0 ? n : 0; };
+const conts = (o) => (o.tipo === 'CT' ? [o.c20 ? `${o.c20}×20'` : '', o.c40 ? `${o.c40}×40'` : ''].filter(Boolean) : []);
 const tipo = (t) => (/suelta|^cs$/i.test(String(t)) ? 'CS' : /conten|^ct$/i.test(String(t)) ? 'CT' : String(t || '').slice(0, 3).toUpperCase());
 
 /** Todas las órdenes programadas: las del Forms (excepto rechazadas) y las ingresadas a mano. */
 function programadas() {
   const deForms = state.solicitudes.filter((s) => s.fechaServ && !['RECHAZADA', 'SIN REGISTRO'].includes(s.estado)).map((s) => ({
-    id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado, transp: s.transportistas.join(', '),
+    id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado, transp: s.transportistas.join(', '), c20: cant(s.c20), c40: cant(s.c40),
   }));
-  const man = (state.manuales || []).filter((m) => m.fecha).map((m) => ({ ...m, origen: 'manual', hora: hora(m.hora), cliente: normCli(m.cliente), tipo: tipo(m.tipo) }));
+  const man = (state.manuales || []).filter((m) => m.fecha).map((m) => ({ ...m, origen: 'manual', hora: hora(m.hora), cliente: normCli(m.cliente), tipo: tipo(m.tipo), c20: cant(m.c20), c40: cant(m.c40) }));
   return [...deForms, ...man];
 }
 
@@ -74,8 +76,8 @@ export function panel() {
   const puede = esAutorizado();
   const chip = (o) => {
     const c = colorCliente(o.cliente);
-    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}`)}">
-      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
+    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}`)}">
+      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
   };
   $('#vista').innerHTML = `
     <section class="hero"><div><h1>Panel de programación</h1><p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
@@ -126,8 +128,8 @@ export function panel() {
     titulo: 'Panel de programación de órdenes', subtitulo: `${fecha(dias[0])} – ${fecha(dias[dias.length - 1])}`,
     kpis: [['Órdenes en el rango', enRango.length], ['Hoy', cuenta(prox[0])], ['Próximos 7 días', sem], ['Clientes', clientes.length]],
     graficos: [$('#gProy')],
-    tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', 'Origen', 'Estado'],
-      filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada']) },
+    tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', "Cont. 20'", "Cont. 40'", 'Transportista', 'Origen', 'Estado'],
+      filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.c20 || '', o.c40 || '', o.transp || '', o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada']) },
   });
 }
 
@@ -142,6 +144,8 @@ async function editar(m = {}) {
       <label>N° Orden<input class="inp" name="orden" value="${esc(m.orden || '')}" required></label>
       <label>Cliente<input class="inp" name="cliente" list="pnlCli" value="${esc(m.cliente || '')}" required><datalist id="pnlCli">${clientes.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
       <label>Tipo de carga<select class="inp" name="tipo"><option value="CT"${m.tipo === 'CT' ? ' selected' : ''}>CT · Contenerizada</option><option value="CS"${m.tipo === 'CS' ? ' selected' : ''}>CS · Carga suelta</option></select></label>
+      <label>Cont. 20' (cantidad)<input class="inp" type="number" min="0" name="c20" value="${esc(m.c20 || '')}"></label>
+      <label>Cont. 40' (cantidad)<input class="inp" type="number" min="0" name="c40" value="${esc(m.c40 || '')}"></label>
       <label>Fecha de servicio<input class="inp" type="date" name="fecha" value="${esc(f)}" required></label>
       <label>Horario<input class="inp" type="time" name="hora" value="${esc(m.hora && m.hora !== 'Sin hora' ? m.hora : '')}"></label>
       <label class="ancho">Nota (opcional)<input class="inp" name="nota" value="${esc(m.nota || '')}"></label>

@@ -312,3 +312,4 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
 .ord small{display:block;margin-top:4px;font-size:10.5px;font-weight:700;line-height:1.2;opacity:.95;white-space:normal}
 .ley.edit{cursor:pointer;padding:2px 6px;border-radius:8px}.ley.edit:hover{background:var(--card2)}
 @media (max-width:700px){.rng{flex:1}.rng .inp{flex:1}}
+.ord i + i.cn{margin-left:4px}.ord i.cn{background:rgba(0,0,0,.28)}
