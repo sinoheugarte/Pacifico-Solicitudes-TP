@@ -138,7 +138,7 @@ export function logout() {
 }
 
 async function g(path, { method = 'GET', headers = {}, body, raw = false } = {}) {
-  const r = await fetch(path.startsWith('http') ? path : `${GRAPH}/${path}`, { method, headers: { Authorization: `Bearer ${await token()}`, ...headers }, body });
+  const r = await fetch(path.startsWith('http') ? path : `${GRAPH}/${path}`, { method, headers: { Authorization: `Bearer ${await token()}`, ...headers }, body, cache: 'no-store' });
   if (r.status === 401) { ls.del(TOKEN_KEY); throw Object.assign(new Error('Sesión expirada, vuelva a ingresar'), { status: 401 }); }
   if (raw) return r;
   if (!r.ok) {
