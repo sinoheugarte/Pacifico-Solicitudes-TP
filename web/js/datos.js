@@ -177,15 +177,21 @@ async function cargarReal() {
 
 /* Decisiones y asignaciones hechas en esta app: se muestran al instante y se mantienen hasta que el Excel
    (vía espejo) las refleje, para que una recarga no "devuelva" la solicitud a su estado anterior. */
-const recientes = new Map(); // id → { cambios, previo (estado antes de la acción), hasta }
+const REC_KEY = 'pst_recientes'; // se guarda en el navegador: sobrevive a recargas de la página
+const leerRec = () => { try { return JSON.parse(localStorage.getItem(REC_KEY) || '{}'); } catch { return {}; } };
+const guardarRec = (o) => { try { localStorage.setItem(REC_KEY, JSON.stringify(o)); } catch { /* sin storage */ } };
 function recordar(s, previo, cambios) {
-  recientes.set(String(s.id), { cambios, previo, hasta: Date.now() + 10 * 6e4 });
+  const o = leerRec();
+  o[String(s.id)] = { cambios, previo, hasta: Date.now() + 10 * 6e4 };
+  guardarRec(o);
 }
 function aplicarRecientes(s) {
-  const r = recientes.get(String(s.id));
+  const o = leerRec(), id = String(s.id), r = o[id];
   if (!r) return s;
-  if (Date.now() > r.hasta || s.estado !== r.previo) { recientes.delete(String(s.id)); return s; }
-  return Object.assign(s, r.cambios);
+  if (Date.now() > r.hasta || s.estado !== r.previo) { delete o[id]; guardarRec(o); return s; }
+  const c = { ...r.cambios };
+  for (const k of ['fechaDecision', 'fechaEnvio']) if (c[k]) c[k] = new Date(c[k]);
+  return Object.assign(s, c);
 }
 
 export async function cargar() {
