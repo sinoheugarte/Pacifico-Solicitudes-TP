@@ -71,15 +71,28 @@ const CLAVES = {
   tipoCarga: ['tipo de carga'], mercancia: ['mercancia'], tipoMerc: ['tipo de mercancia'], tipoBultos: ['tipo de bultos'], peso: ['peso'],
   cantBultos: ['cantidad de bultos'], medidas: ['medidas'], c20: ['cont 20', ' 20'], c40: ['cont 40', ' 40'], resguardo: ['resguardo'], estiba: ['estiba'],
   montacargas: ['montacargas'], salida: ['salida'], entrega: ['lugar de entrega', 'entrega'], local: ['local'], devolucion: ['devolucion'],
-  vSobre: ['sobreestadia'], vAlm: ['almacenaje'], obs: ['observaciones'], documentos: ['documentos'], fotos: ['fotos'], solicitante: ['correo electronico', 'responder', 'email'],
+  vSobre: ['sobreestadia'], vAlm: ['almacenaje'], obs: ['observaciones'], documentos: ['documentos'], fotos: ['fotos'], solicitante: ['correo electronico', 'responder', 'email'], nombreSol: ['nombre'],
 };
 function buscar(fila, claves) {
   const hs = Object.keys(fila);
   for (const c of claves) { const h = hs.find((x) => norm(x).includes(c)); if (h) return fila[h]; }
   return '';
 }
-const excelFecha = (v) => (typeof v === 'number' ? new Date(Math.round((v - 25569) * 864e5) + new Date().getTimezoneOffset() * 6e4) : v ? new Date(v) : null);
-const archivos = (v) => { try { return (JSON.parse(v) || []).map((x) => ({ nombre: x.name, link: x.link })); } catch { return []; } };
+const excelFecha = (v) => {
+  if (v === '' || v === null || v === undefined) return null;
+  if (typeof v === 'number') { const ms = Math.round((v - 25569) * 864e5); return new Date(ms + new Date(ms).getTimezoneOffset() * 6e4); }
+  const d = new Date(String(v).trim().replace(' ', 'T'));
+  return isNaN(d) ? null : d;
+};
+const archivos = (v) => {
+  const t = String(v ?? '').trim();
+  if (!t) return [];
+  if (t.startsWith('[')) { try { return (JSON.parse(t) || []).map((x) => ({ nombre: x.name, link: x.link })); } catch { return []; } }
+  return t.split(/\s*[;\n]\s*|,\s*(?=https?:)/).filter((u) => /^https?:/.test(u)).map((u) => {
+    let n = u.split('?')[0].split('/').pop(); try { n = decodeURIComponent(n); } catch { /* */ }
+    return { nombre: n, link: u };
+  });
+};
 
 async function cargarReal() {
   const cfg = G.getCfg();
@@ -93,8 +106,9 @@ async function cargarReal() {
     const s = { id };
     for (const [k, cl] of Object.entries(CLAVES)) s[k] = buscar(f, cl);
     for (const k of ['fechaSol', 'fechaServ', 'vSobre', 'vAlm']) s[k] = excelFecha(s[k]);
+    s.fechaSol = excelFecha(buscar(f, ['hora de finalizacion'])) || s.fechaSol; // momento real del envío del Forms
     s.documentos = archivos(s.documentos); s.fotos = archivos(s.fotos);
-    s.estado = String(buscar(c, ['estado']) || 'POR REVISAR').toUpperCase();
+    s.estado = ctrl.has(id) ? String(buscar(c, ['estado']) || 'POR REVISAR').toUpperCase() : 'SIN REGISTRO';
     s.decididoPor = buscar(c, ['decidido por']); s.fechaDecision = excelFecha(buscar(c, ['fecha decision']));
     s.motivo = buscar(c, ['motivo']);
     s.transportistas = String(buscar(c, ['transportista']) || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
@@ -110,12 +124,15 @@ export async function cargar() {
 }
 
 /* ------------------------------ acciones ------------------------------ */
+const conexionActiva = () => { if (!state.demo && !G.getCfg().acciones) throw new Error('La conexión con Power Automate aún no está activa. Por ahora decide y asigna desde el correo.'); };
 export async function decidir(s, decision, motivo) {
+  conexionActiva();
   if (!state.demo) await G.crearAccion({ Title: s.id, Tipo: 'DECISION', Decision: decision, Motivo: motivo || '', Estado: 'PENDIENTE' });
   s.estado = decision === 'aprobar' ? 'APROBADA' : 'RECHAZADA';
   s.decididoPor = state.user?.nombre || 'Usuario'; s.fechaDecision = new Date(); s.motivo = motivo || '';
 }
 export async function asignar(s, items) {
+  conexionActiva();
   if (!state.demo) await G.crearAccion({ Title: s.id, Tipo: 'ASIGNACION', Items: JSON.stringify(items.map((x) => ({ n: x.nombre, t: '1', i: x.instrucciones || '' }))), Estado: 'PENDIENTE' });
   s.estado = 'ENVIADO'; s.transportistas = items.map((x) => x.nombre); s.fechaEnvio = new Date(); s.asignadoPor = state.user?.nombre || 'Usuario';
 }

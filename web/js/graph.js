@@ -8,10 +8,11 @@ const DEFAULTS = {
   spSite: 'https://quimpaccorp.sharepoint.com/sites/PacificoTP',
   carpeta: 'Solicitudes Transporte',
   excel: 'PACIFICO DESPACHOS SAC.xlsx',
-  tablaForms: 'Tabla1',
+  tablaForms: 'OfficeForms.Table',
   tablaControl: 'Control',
   tablaTransp: 'Transportistas',
   lista: 'Acciones',
+  acciones: '', // 'si' cuando los flujos puente de Power Automate estén listos
 };
 const SCOPES = ['https://graph.microsoft.com/User.Read', 'https://graph.microsoft.com/Files.ReadWrite', 'https://graph.microsoft.com/Sites.ReadWrite.All'];
 const CFG_KEY = 'pst_cfg';
@@ -459,9 +460,26 @@ async function siteId() {
   siteIdCache = (await g(`sites/${u.hostname}:${u.pathname.replace(/\/$/, '')}?$select=id`)).id;
   return siteIdCache;
 }
+/** Ubica el libro de Excel en la biblioteca del sitio: primero por la ruta indicada y, si no está, lo busca por nombre. */
+let libroCache = null;
+async function libro(archivo) {
+  if (libroCache?.archivo === archivo) return libroCache.ruta;
+  const d = await drive();
+  let ruta = `drives/${d}/root:/${enc(archivo)}:`;
+  const r = await g(ruta + '?$select=id', { raw: true });
+  if (!r.ok) {
+    const nombre = archivo.split('/').pop();
+    const res = await g(`drives/${d}/root/search(q='${encodeURIComponent(nombre.replace(/'/g, "''"))}')?$select=id,name`);
+    const it = (res.value || []).find((x) => x.name.toLowerCase() === nombre.toLowerCase());
+    if (!it) throw new Error(`No se encontró el archivo "${nombre}" en el sitio de SharePoint`);
+    ruta = `drives/${d}/items/${it.id}`;
+  }
+  libroCache = { archivo, ruta };
+  return ruta;
+}
 /** Lee una tabla de Excel del sitio y la devuelve como lista de objetos { encabezado: valor }. */
 export async function leerTabla(tabla, archivo = getCfg().excel) {
-  const base = `drives/${await drive()}/root:/${enc(archivo)}:/workbook/tables('${encodeURIComponent(tabla)}')`;
+  const base = `${await libro(archivo)}/workbook/tables('${encodeURIComponent(tabla)}')`;
   const r = await g(`${base}/range?$select=values`);
   const [enc0, ...filas] = r.values || [];
   return filas.filter((f) => f.some((v) => v !== '' && v !== null)).map((f) => Object.fromEntries(enc0.map((h, i) => [String(h).trim(), f[i]])));

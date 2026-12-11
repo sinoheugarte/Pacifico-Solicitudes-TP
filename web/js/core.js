@@ -37,6 +37,7 @@ export const ESTADOS = {
   APROBADA: { txt: 'Por asignar', cls: 'st-apr' },
   RECHAZADA: { txt: 'Rechazada', cls: 'st-rec' },
   ENVIADO: { txt: 'Enviada', cls: 'st-env' },
+  'SIN REGISTRO': { txt: 'Sin registro', cls: '' },
 };
 export const pill = (estado) => { const e = ESTADOS[estado] || { txt: estado, cls: '' }; return `<span class="pill ${e.cls}">${esc(e.txt)}</span>`; };
 

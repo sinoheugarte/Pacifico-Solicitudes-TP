@@ -9,7 +9,7 @@ const buscarSol = (id) => state.solicitudes.find((s) => s.id === id);
 const valor = (s, k) => {
   const v = s[k];
   if (['fechaSol', 'fechaServ', 'vSobre', 'vAlm'].includes(k)) return fecha(v);
-  if (k === 'peso') return num(v, 0);
+  if (k === 'peso') return typeof v === 'number' ? num(v, 0) : v || '-';
   if (Array.isArray(v)) return v.length ? v.map((a) => a.nombre).join(' · ') : 'Sin archivos';
   return v === '' || v === null || v === undefined ? '-' : v;
 };
