@@ -65,9 +65,10 @@ export function detalle(params) {
       <button class="btn sec" data-exp>⇪ Exportar</button></section>
     ${linea(s)}
     <div class="detalle">${secciones.map(bloque).join('')}</div>
-    ${puede ? `<div class="decision"><textarea class="inp" id="motivo" placeholder="Motivo (obligatorio si rechaza)"></textarea>
+    ${puede ? `<div class="decision"><div class="dec-info"><b>Decisión</b><span>Aprueba la solicitud o recházala indicando el motivo.</span></div>
+      <div class="dec-motivo"><textarea class="inp" id="motivo" rows="1" placeholder="Motivo del rechazo (obligatorio solo si rechaza)"></textarea></div>
       <div class="dec-b"><button class="btn rojo" data-rec>✕ Rechazar</button><button class="btn verde" data-apr>✓ Aprobar</button></div></div>`
-      : s.estado === 'APROBADA' && esAutorizado() ? `<div class="decision"><a class="btn grande" href="#/asignar?id=${s.id}">🚚 Asignar transportista</a></div>` : ''}`;
+      : s.estado === 'APROBADA' && esAutorizado() ? `<div class="decision"><div class="dec-info"><b>Aprobada</b><span>Falta asignar el transportista.</span></div><div class="dec-b"><a class="btn" href="#/asignar?id=${s.id}">🚚 Asignar transportista</a></div></div>` : ''}`;
   $('[data-exp]').onclick = () => X.menu({ titulo: `Solicitud N° Orden ${s.orden}`, subtitulo: `${s.cliente} · ${s.tipoCarga}`, kpis: [['Estado', s.estado], ['Fecha servicio', `${fecha(s.fechaServ)} ${s.horario}`]],
     graficos: [], tabla: { cols: ['Sección', 'Campo', 'Valor'], filas: CAMPOS.map(([k, t, sec]) => [sec, t, valor(s, k)]) } });
   const hacer = async (dec) => {
@@ -107,7 +108,7 @@ export function asignarVista(params) {
     <p class="sutil">Marca uno o varios transportistas. Cada uno recibe solo sus instrucciones.</p>
     <div class="transp">${state.transportistas.map((t, i) => `<label class="tr" style="animation-delay:${i * 30}ms"><div class="tr-a"><input type="checkbox" value="${esc(t)}"><span class="ck"></span><b>${esc(t)}</b></div>
       <textarea class="inp" placeholder="Instrucciones para ${esc(t)} (opcional)"></textarea></label>`).join('')}</div>
-    <div class="decision fija"><button class="btn grande" data-env disabled>Marca al menos un transportista</button></div>`;
+    <div class="decision fija"><div class="dec-info"><b>Orden de servicio</b><span>Cada transportista recibe solo sus instrucciones.</span></div><div class="dec-b"><button class="btn" data-env disabled>Marca al menos un transportista</button></div></div>`;
   const btn = $('[data-env]');
   const sel = () => $$('.tr').filter((l) => l.querySelector('input').checked);
   $$('.tr input').forEach((c) => c.onchange = () => { c.closest('.tr').classList.toggle('on', c.checked); const n = sel().length;
@@ -210,10 +211,11 @@ export function reportes() {
     } else if (tipo === 'rech') {
       rep = { titulo: 'Reporte de solicitudes rechazadas', subtitulo: sub, kpis: [['Rechazadas', l.length]], tabla: { cols: ['N° Orden', 'Cliente', 'Fecha', 'Rechazado por', 'Motivo'], filas: l.map((s) => [s.orden, s.cliente, fecha(s.fechaSol), s.decididoPor, s.motivo]) } };
     } else rep = { titulo: 'Reporte general de solicitudes', subtitulo: sub, kpis: [['Solicitudes', m.total], ['Enviadas', m.enviadas], ['Rechazadas', m.rechazadas], ['Tasa aprobación', m.tasaAprob === null ? '—' : `${num(m.tasaAprob * 100, 1)} %`], ['T. prom. aprobación', horasTxt(m.tAprob)], ['T. prom. asignación', horasTxt(m.tAsig)]], tabla: tablaSolicitudes(l) };
+    const iEst = rep.tabla.cols.indexOf('Estado');
     $('#rep').innerHTML = `<div class="rep"><header><div><h2>${esc(rep.titulo)}</h2><p>${esc(rep.subtitulo)}</p></div><button class="btn" data-exp>⇪ Exportar y compartir</button></header>
       <div class="kpis chico">${rep.kpis.map(([k, v]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
       ${rep.tabla.filas.length > 1 && (tipo === 'transp' || tipo === 'cliente') ? '<div class="g"><div class="gc"><canvas id="gRep"></canvas></div></div>' : ''}
-      <div class="tabla"><table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.map((f) => `<tr>${f.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${rep.tabla.cols.length}">Sin datos en el rango</td></tr>`}</tbody></table></div></div>`;
+      <div class="tabla"><table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.map((f) => `<tr>${f.map((v, i) => `<td>${i === iEst ? pill(v) : esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${rep.tabla.cols.length}">Sin datos en el rango</td></tr>`}</tbody></table></div></div>`;
     const cv = $('#gRep');
     if (cv) { cv.dataset.titulo = rep.titulo; grafico(cv, { type: 'bar', data: { labels: rep.tabla.filas.map((f) => f[0]), datasets: [{ data: rep.tabla.filas.map((f) => f[1]), backgroundColor: PALETA, borderRadius: 8 }] }, options: { plugins: { legend: { display: false } } } }); rep.graficos = [cv]; }
     $('#rep [data-exp]').onclick = () => X.menu(rep);

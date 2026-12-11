@@ -39,9 +39,9 @@ export const ESTADOS = {
   APROBADA: { txt: 'Por asignar', cls: 'st-apr' },
   RECHAZADA: { txt: 'Rechazada', cls: 'st-rec' },
   ENVIADO: { txt: 'Enviada', cls: 'st-env' },
-  'SIN REGISTRO': { txt: 'Sin registro', cls: '' },
+  'SIN REGISTRO': { txt: 'Sin registro', cls: 'st-sin' },
 };
-export const pill = (estado) => { const e = ESTADOS[estado] || { txt: estado, cls: '' }; return `<span class="pill ${e.cls}">${esc(e.txt)}</span>`; };
+export const pill = (estado, larga = false) => { const e = ESTADOS[estado] || { txt: estado, cls: '' }; return `<span class="pill ${e.cls}">${esc(e.txt)}</span>`; };
 
 export function toast(msg, malo = false) {
   const t = document.createElement('div');
