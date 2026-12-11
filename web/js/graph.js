@@ -1,9 +1,9 @@
 // Inicio de sesión con Microsoft 365 (OAuth2 + PKCE) y almacenamiento en SharePoint vía Microsoft Graph.
-// Basado en Control de Unidades Sal. Usa el mismo registro de aplicación de Entra ID y el mismo sitio de SharePoint que "Pacifico TP Reporte".
+// Basado en Control de Unidades Sal. Registro propio en Entra ID: "Solicitudes TP – Pacífico".
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const DEFAULTS = {
-  cid: '68f959e1-a921-41ef-bf24-0c6186f7762c',
+  cid: '7538bb04-0cf2-438a-8a63-8ae25a91dd9a',
   tid: '0a2f1182-59f9-43e2-9d37-a84a14b82f04',
   spSite: 'https://quimpaccorp.sharepoint.com/sites/PacificoTP',
   carpeta: 'Solicitudes Transporte',

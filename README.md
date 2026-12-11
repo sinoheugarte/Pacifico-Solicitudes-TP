@@ -29,7 +29,7 @@ Durante el período de prueba la aprobación también sigue llegando por correo.
 - Solo los autorizados aprueban y asignan; los demás usuarios ven en modo lectura.
 
 ## Configuración
-1. **Entra ID:** en la app que usa Pacifico TP (`68f959e1-…`) → *Autenticación* → *Aplicación de página única* → agregar
+1. **Entra ID:** registro propio *Solicitudes TP – Pacífico* (`7538bb04-0cf2-438a-8a63-8ae25a91dd9a`), plataforma *Aplicación de página única* con
    `https://sinoheugarte.github.io/Pacifico-Solicitudes-TP/`.
 2. **GitHub Pages:** *Settings → Pages → Source: GitHub Actions*.
 3. **SharePoint:** lista **Acciones** (Título, Tipo, Decision, Motivo, Items, Estado) en el sitio PacificoTP.
