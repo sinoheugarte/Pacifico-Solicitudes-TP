@@ -138,12 +138,12 @@ export function dashboard() {
       <div class="seg">${[7, 30, 90, 365, 0].map((d) => `<button class="${d === rango ? 'on' : ''}" data-r="${d}">${d === 0 ? 'Todo' : d === 365 ? '1 año' : `${d} días`}</button>`).join('')}</div></section>
     <div class="kpis">${K.map(([t, v, i], k) => `<div class="kpi" style="animation-delay:${k * 50}ms"><span class="ki">${i}</span><b data-cuenta="${typeof v === 'number' ? v : ''}">${v}</b><span>${t}</span></div>`).join('')}</div>
     <div class="graficos">
-      <div class="g ancho"><h3>Solicitudes por día</h3><div class="gc"><canvas data-titulo="Solicitudes por día" id="gDia"></canvas></div></div>
-      <div class="g"><h3>Estado</h3><div class="gc"><canvas data-titulo="Solicitudes por estado" id="gEst"></canvas></div></div>
-      <div class="g"><h3>Tipo de carga</h3><div class="gc"><canvas data-titulo="Tipo de carga" id="gCar"></canvas></div></div>
-      <div class="g"><h3>Clientes</h3><div class="gc"><canvas data-titulo="Solicitudes por cliente" id="gCli"></canvas></div></div>
-      <div class="g"><h3>Transportistas asignados</h3><div class="gc"><canvas data-titulo="Asignaciones por transportista" id="gTr"></canvas></div></div>
-      <div class="g ancho"><h3>Decisiones por autorizado</h3><div class="gc"><canvas data-titulo="Decisiones por autorizado" id="gAut"></canvas></div></div>
+      <div class="g s8"><h3>Solicitudes por día</h3><div class="gc"><canvas data-titulo="Solicitudes por día" id="gDia"></canvas></div></div>
+      <div class="g s4"><h3>Estado</h3><div class="gc"><canvas data-titulo="Solicitudes por estado" id="gEst"></canvas></div></div>
+      <div class="g s4"><h3>Tipo de carga</h3><div class="gc"><canvas data-titulo="Tipo de carga" id="gCar"></canvas></div></div>
+      <div class="g s4"><h3>Clientes</h3><div class="gc"><canvas data-titulo="Solicitudes por cliente" id="gCli"></canvas></div></div>
+      <div class="g s4"><h3>Transportistas asignados</h3><div class="gc"><canvas data-titulo="Asignaciones por transportista" id="gTr"></canvas></div></div>
+      <div class="g s12"><h3>Decisiones por autorizado</h3><div class="gc"><canvas data-titulo="Decisiones por autorizado" id="gAut"></canvas></div></div>
     </div>
     <div class="barra fin"><button class="btn" data-exp>⇪ Exportar y compartir dashboard</button></div>`;
   $$('.seg button').forEach((b) => b.onclick = () => { rango = +b.dataset.r; dashboard(); });
