@@ -4,6 +4,7 @@
 import { state, esc, $, $$, isoDia, fecha, toast, modal, grafico, destruirGraficos, esAutorizado } from './core.js?v=__V__';
 import { cambiarManuales, cambiarProg } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
+import { programacionObs } from './obsprog.js?v=__V__';
 
 // 20 colores bien diferenciados (sin tonos casi iguales)
 const COLORES = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#57534e', '#db2777', '#ca8a04', '#4338ca', '#0d9488',
@@ -47,9 +48,13 @@ const tipo = (t) => (/suelta|^cs$/i.test(String(t)) ? 'CS' : /conten|^ct$/i.test
 
 /** Todas las órdenes programadas: las del Forms (excepto rechazadas) y las ingresadas a mano. */
 function programadas() {
-  const deForms = state.solicitudes.filter((s) => s.fechaServ && !['RECHAZADA', 'SIN REGISTRO'].includes(s.estado)).map((s) => ({
-    id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado, transp: s.transportistas.join(', '), c20: cant(s.c20), c40: cant(s.c40),
-  }));
+  const deForms = state.solicitudes.filter((s) => s.fechaServ && !['RECHAZADA', 'SIN REGISTRO'].includes(s.estado)).flatMap((s) => {
+    const o = { id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado, transp: s.transportistas.join(', '), c20: cant(s.c20), c40: cant(s.c40) };
+    // Si en Observaciones se indica la programación (fechas, horas y cantidades), se reparte en esos retiros
+    const partes = programacionObs(s.obs, s.fechaSol || s.fechaServ, { c20: o.c20, c40: o.c40, ct: o.tipo === 'CT', horaBase: o.hora });
+    if (!partes.length) return [o];
+    return partes.map((p, i) => ({ ...o, fecha: p.fecha, hora: p.hora, c20: p.c20, c40: p.c40, parte: `${i + 1}/${partes.length}`, viajes: p.n }));
+  });
   const man = (state.manuales || []).filter((m) => m.fecha).map((m) => ({ ...m, origen: 'manual', hora: hora(m.hora), cliente: normCli(m.cliente), tipo: tipo(m.tipo), c20: cant(m.c20), c40: cant(m.c40) }));
   return [...deForms, ...man];
 }
@@ -65,22 +70,24 @@ export function panel() {
   const enRango = todas.filter((o) => claves.includes(isoDia(o.fecha)));
   const horas = [...new Set(enRango.map((o) => o.hora))].sort((a, b) => (a === 'Sin hora') - (b === 'Sin hora') || a.localeCompare(b));
   const celda = {}; enRango.forEach((o) => { const k = `${isoDia(o.fecha)}|${o.hora}`; (celda[k] = celda[k] || []).push(o); });
-  const porDia = Object.fromEntries(claves.map((k) => [k, enRango.filter((o) => isoDia(o.fecha) === k).length]));
+  const unicas = (l) => new Set(l.map((o) => `${o.origen}:${o.id}`)).size; // una orden repartida en varios retiros cuenta una vez
+  const porDia = Object.fromEntries(claves.map((k) => [k, unicas(enRango.filter((o) => isoDia(o.fecha) === k))]));
   const clientes = [...new Set(enRango.map((o) => o.cliente))].sort();
   const totDia = (k) => { const l = enRango.filter((o) => isoDia(o.fecha) === k);
-    return { ord: l.length, c20: l.reduce((x, o) => x + (o.tipo === 'CT' ? o.c20 : 0), 0), c40: l.reduce((x, o) => x + (o.tipo === 'CT' ? o.c40 : 0), 0), cs: l.filter((o) => o.tipo === 'CS').length }; };
+    return { ord: unicas(l), c20: l.reduce((x, o) => x + (o.tipo === 'CT' ? o.c20 : 0), 0), c40: l.reduce((x, o) => x + (o.tipo === 'CT' ? o.c40 : 0), 0), cs: l.filter((o) => o.tipo === 'CS').length }; };
   const totR = claves.reduce((t, k) => { const d = totDia(k); return { ord: t.ord + d.ord, c20: t.c20 + d.c20, c40: t.c40 + d.c40, cs: t.cs + d.cs }; }, { ord: 0, c20: 0, c40: 0, cs: 0 });
+  totR.ord = unicas(enRango); // en el rango, cada orden una sola vez aunque tenga retiros en varios días
   // proyección (desde hoy, próximos 14 días, sin importar el rango visible)
   const prox = Array.from({ length: 14 }, (_, i) => isoDia(new Date(hoy.getTime() + i * 864e5)));
-  const cuenta = (k) => todas.filter((o) => isoDia(o.fecha) === k).length;
+  const cuenta = (k) => unicas(todas.filter((o) => isoDia(o.fecha) === k));
   const proyeccion = prox.map((k) => [k, cuenta(k)]);
   const pico = proyeccion.reduce((m, x) => (x[1] > m[1] ? x : m), ['', 0]);
   const sem = proyeccion.slice(0, 7).reduce((a, x) => a + x[1], 0);
   const puede = esAutorizado();
   const chip = (o) => {
     const c = colorCliente(o.cliente);
-    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}`)}">
-      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
+    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}${o.parte ? ` · retiro ${o.parte} según Observaciones` : ''}`)}">
+      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
   };
   $('#vista').innerHTML = `
     <section class="hero"><div><h1>Panel de programación</h1><p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
