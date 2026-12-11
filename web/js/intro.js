@@ -297,10 +297,17 @@ function escena(cv) {
         x.moveTo(gx - 160 * u, gy - 320 * u); x.lineTo(gx + 260 * u, gy - 320 * u); x.stroke(); }
       for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { x.fillStyle = cols[(i * 2 + j) % 6]; x.fillRect(P - (260 - i * 64) * u, gy - (66 + j * 28) * u, 60 * u, 26 * u); }
       x.fillStyle = '#64748b'; x.fillRect(P + 30 * u, gy - 210 * u, 12 * u, 170 * u); x.fillRect(P + 170 * u, gy - 210 * u, 12 * u, 170 * u);
+      x.fillStyle = '#475569'; x.fillRect(P + 24 * u, gy - 214 * u, 164 * u, 8 * u);
       x.fillStyle = '#0284c7'; x.fillRect(P + 20 * u, gy - 240 * u, 172 * u, 40 * u);
       x.fillStyle = '#fff'; x.font = `800 ${18 * u}px Inter,sans-serif`; x.textAlign = 'center'; x.fillText('PUERTO', P + 106 * u, gy - 213 * u);
       x.fillStyle = k > 0.92 ? '#22c55e' : '#ef4444'; x.beginPath(); x.arc(P + 36 * u, gy - 190 * u, 7 * u, 0, 7); x.fill();
-      x.strokeStyle = '#fbbf24'; x.lineWidth = 6 * u; x.beginPath(); const ab = k > 0.93 ? -1.3 : 0; x.moveTo(P + 42 * u, gy - 120 * u); x.lineTo(P + 42 * u + Math.cos(ab) * 130 * u, gy - 120 * u + Math.sin(ab) * 130 * u); x.stroke();
+      // pluma de la garita: gira sobre su base (caja de control) y sube suavemente cuando el camión se detiene
+      const ab = -Math.PI / 2 * ease((k - 0.9) / 0.07), bx0 = P + 14 * u, by0 = gy - 92 * u;
+      x.fillStyle = '#e2e8f0'; x.fillRect(bx0 - 14 * u, by0 - 4 * u, 28 * u, 56 * u);
+      x.save(); x.translate(bx0, by0); x.rotate(ab);
+      for (let i = 0; i < 6; i++) { x.fillStyle = i % 2 ? '#ffffff' : '#ef4444'; x.fillRect(i * 25 * u, -4 * u, 25 * u, 8 * u); }
+      x.restore();
+      x.fillStyle = '#334155'; x.beginPath(); x.arc(bx0, by0, 6 * u, 0, 7); x.fill();
     }
     camion(tx - cam, gy + 40 * u, u, tx, el);
     x.globalAlpha = base; x.globalAlpha = 1;
