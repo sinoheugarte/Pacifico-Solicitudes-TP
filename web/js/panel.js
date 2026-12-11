@@ -2,29 +2,32 @@
 // Cada celda muestra N° de orden, cliente y CS (carga suelta) / CT (contenerizada), con el color del cliente.
 // Incluye leyenda de colores, conteo y proyección por día, y programación ingresada a mano.
 import { state, esc, $, $$, isoDia, fecha, toast, modal, grafico, destruirGraficos, esAutorizado } from './core.js?v=__V__';
-import { cambiarManuales } from './datos.js?v=__V__';
+import { cambiarManuales, cambiarProg } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
 
 // 20 colores bien diferenciados (sin tonos casi iguales)
-const COLORES = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#db2777', '#ca8a04', '#4338ca', '#0d9488',
-  '#65a30d', '#9f1239', '#92400e', '#475569', '#c026d3', '#1e3a8a', '#d97706', '#6d28d9', '#0369a1', '#b91c1c'];
+const COLORES = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#57534e', '#db2777', '#ca8a04', '#4338ca', '#0d9488',
+  '#65a30d', '#9f1239', '#92400e', '#475569', '#c026d3', '#1e3a8a', '#d97706', '#6d28d9', '#7e22ce', '#b91c1c'];
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 let inicio = null, ndias = null;
 
 const normCli = (c) => String(c || 'SIN CLIENTE').trim().toUpperCase();
 /** Color fijo por cliente: cada cliente parte de su posición según su nombre y, si ese color ya lo tiene otro
     cliente, toma el siguiente libre. Así no se repiten colores y cada cliente conserva el suyo entre cargas. */
+const FIJOS = { QUIMPAC: '#ea580c', INMUNOCHEM: '#0ea5e9', PAMOLSA: '#2563eb' }; // colores asignados por pedido
 let mapaColores = null, firmaColores = '';
 export function colorCliente(c) {
+  const elegidos = { ...FIJOS, ...(state.coloresCliente || {}) };
   const todos = [...new Set([...state.solicitudes.map((s) => normCli(s.cliente)), ...(state.manuales || []).map((m) => normCli(m.cliente)), normCli(c)])].sort();
-  const firma = todos.join('|');
+  const firma = todos.join('|') + JSON.stringify(elegidos);
   if (firma !== firmaColores) {
-    mapaColores = {}; const usados = new Set();
+    mapaColores = {}; const usados = new Set(Object.values(elegidos).map((x) => x.toLowerCase()));
     for (const n of todos) {
+      if (elegidos[n]) { mapaColores[n] = elegidos[n]; continue; }
       let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
       let i = h % COLORES.length, k = 0;
-      while (usados.has(i) && k < COLORES.length) { i = (i + 1) % COLORES.length; k++; }
-      usados.add(i); mapaColores[n] = COLORES[i];
+      while (usados.has(COLORES[i].toLowerCase()) && k < COLORES.length) { i = (i + 1) % COLORES.length; k++; }
+      usados.add(COLORES[i].toLowerCase()); mapaColores[n] = COLORES[i];
     }
     firmaColores = firma;
   }
@@ -43,7 +46,7 @@ const tipo = (t) => (/suelta|^cs$/i.test(String(t)) ? 'CS' : /conten|^ct$/i.test
 /** Todas las órdenes programadas: las del Forms (excepto rechazadas) y las ingresadas a mano. */
 function programadas() {
   const deForms = state.solicitudes.filter((s) => s.fechaServ && !['RECHAZADA', 'SIN REGISTRO'].includes(s.estado)).map((s) => ({
-    id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado,
+    id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado, transp: s.transportistas.join(', '),
   }));
   const man = (state.manuales || []).filter((m) => m.fecha).map((m) => ({ ...m, origen: 'manual', hora: hora(m.hora), cliente: normCli(m.cliente), tipo: tipo(m.tipo) }));
   return [...deForms, ...man];
@@ -71,20 +74,22 @@ export function panel() {
   const puede = esAutorizado();
   const chip = (o) => {
     const c = colorCliente(o.cliente);
-    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}`)}">
-      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i></button>`;
+    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}`)}">
+      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
   };
   $('#vista').innerHTML = `
     <section class="hero"><div><h1>Panel de programación</h1><p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
       <div class="hero-k"><div><b>${cuenta(prox[0])}</b><span>Hoy</span></div><div><b>${cuenta(prox[1])}</b><span>Mañana</span></div><div><b>${sem}</b><span>Próximos 7 días</span></div><div><b>${pico[1] ? `${pico[1]}` : '—'}</b><span>Día pico ${pico[1] ? fecha(new Date(`${pico[0]}T00:00`)).slice(0, 5) : ''}</span></div></div></section>
     <div class="pnl-barra">
       <div class="seg"><button data-nav="-1">◀</button><button data-nav="0">Hoy</button><button data-nav="1">▶</button></div>
-      <div class="seg">${[3, 7, 14, 30].map((n) => `<button class="${n === ndias ? 'on' : ''}" data-n="${n}">${n} días</button>`).join('')}</div>
-      <span class="pnl-rango">${fecha(dias[0])} – ${fecha(dias[dias.length - 1])} · <b>${enRango.length}</b> órdenes</span>
+      <div class="seg">${[3, 7, 14, 30].map((n) => `<button class="${n === ndias ? 'on' : ''}" data-n="${n}">${n} d</button>`).join('')}</div>
+      <label class="rng">Desde<input class="inp" type="date" id="pDe" value="${claves[0]}"></label>
+      <label class="rng">Hasta<input class="inp" type="date" id="pA" value="${claves[claves.length - 1]}"></label>
+      <span class="pnl-rango"><b>${enRango.length}</b> órdenes</span>
       <span class="sep"></span>
       ${puede ? '<button class="btn" data-nueva>＋ Programar orden</button>' : ''}<button class="btn sec" data-exp>⇪ Exportar</button>
     </div>
-    <div class="leyenda">${clientes.length ? clientes.map((c) => `<span><i style="background:${colorCliente(c)}"></i>${esc(c)}</span>`).join('') : '<span class="sutil">Sin órdenes en este rango</span>'}<span class="sutil ley-x">CS = carga suelta · CT = contenerizada · ✍ = ingresada a mano</span></div>
+    <div class="leyenda">${clientes.length ? clientes.map((c) => `<span class="ley${puede ? ' edit' : ''}" data-cli="${esc(c)}" title="${puede ? 'Cambiar el color de este cliente' : ''}"><i style="background:${colorCliente(c)}"></i>${esc(c)}</span>`).join('') : '<span class="sutil">Sin órdenes en este rango</span>'}<span class="sutil ley-x">CS = carga suelta · CT = contenerizada · ✍ = ingresada a mano</span></div>
     <div class="pnl-tabla"><table class="cal">
       <thead><tr><th class="h">Horario</th>${dias.map((d, i) => { const k = claves[i]; const esHoy = k === isoDia(hoy);
         return `<th class="${esHoy ? 'hoy' : d < hoy ? 'pas' : ''}"><span>${DIAS[d.getDay()]}</span><b>${fecha(d).slice(0, 5)}</b><em>${porDia[k]} ord.</em></th>`; }).join('')}</tr></thead>
@@ -97,7 +102,18 @@ export function panel() {
 
   $$('[data-nav]').forEach((b) => b.onclick = () => { const n = +b.dataset.nav; inicio = n === 0 ? new Date(hoy.getTime() - (ndias >= 7 ? 864e5 : 0)) : new Date(inicio.getTime() + n * ndias * 864e5); panel(); });
   $$('[data-n]').forEach((b) => b.onclick = () => { ndias = +b.dataset.n; panel(); });
+  const rangoManual = () => { const de = new Date(`${$('#pDe').value}T00:00`), a = new Date(`${$('#pA').value}T00:00`);
+    if (isNaN(de) || isNaN(a)) return; const n = Math.round((a - de) / 864e5) + 1;
+    if (n < 1) { toast('La fecha "Hasta" debe ser igual o posterior a "Desde"', true); return; }
+    if (n > 62) { toast('Elige un rango de hasta 62 días', true); return; } inicio = de; ndias = n; panel(); };
+  $('#pDe').onchange = rangoManual; $('#pA').onchange = rangoManual;
   $('[data-nueva]')?.addEventListener('click', () => editar({ fecha: isoDia(hoy) }));
+  if (puede) $$('.ley.edit').forEach((el) => el.onclick = () => {
+    const cli = el.dataset.cli, inp = document.createElement('input'); inp.type = 'color'; inp.value = colorCliente(cli);
+    inp.style.cssText = 'position:fixed;opacity:0;pointer-events:none'; document.body.appendChild(inp);
+    inp.onchange = async () => { try { await cambiarProg((doc) => ({ ...doc, colores: { ...doc.colores, [cli]: inp.value } })); toast(`Color de ${cli} actualizado ✓`); panel(); } catch (e) { toast(e.message, true); } inp.remove(); };
+    inp.click();
+  });
   $('.cal tbody').addEventListener('click', (e) => {
     const b = e.target.closest('.ord');
     if (b) { const [org, id] = b.dataset.o.split(':'); if (org === 'forms') location.hash = `#/solicitud?id=${id}`; else if (puede) editar(state.manuales.find((m) => m.id === id)); return; }

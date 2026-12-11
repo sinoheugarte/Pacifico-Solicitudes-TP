@@ -20,6 +20,8 @@ export function ponerTema(t) {
   if ($('#vista')) navegar(); // redibuja los gráficos con los colores del tema
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('.tema button'); if (b) ponerTema(b.dataset.tema); });
+// Los campos de fecha y hora abren su calendario / reloj con un clic en cualquier parte del campo
+document.addEventListener('click', (e) => { const i = e.target.closest?.('input[type=date],input[type=time]'); if (i && i.showPicker) { try { i.showPicker(); } catch { /* */ } } });
 
 /* Aviso de nueva versión (igual que en las otras apps): compara la versión publicada con la cargada. */
 async function revisarVersion() {

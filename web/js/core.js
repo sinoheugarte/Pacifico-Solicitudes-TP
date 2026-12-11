@@ -6,6 +6,7 @@ export const state = {
   solicitudes: [],
   transportistas: [],
   manuales: [],      // programación ingresada a mano en el Panel
+  coloresCliente: {}, // colores elegidos por cliente (Panel)
   autorizados: [],
   cargado: null,
 };

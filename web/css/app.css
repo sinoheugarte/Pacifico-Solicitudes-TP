@@ -300,3 +300,15 @@ tr:hover td{background:rgba(56,189,248,.06)}
 .form2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.form2 label{font-size:12px;font-weight:700;color:var(--txt2)}.form2 .inp{margin-top:5px}.form2 .ancho{grid-column:1/-1}
 :root[data-tema="claro"] .cal td.hoy{background:rgba(2,132,199,.07)}
 @media (max-width:700px){.pnl-barra .sep{display:none}.pnl-barra .btn{flex:1}.cal thead th,.cal td{min-width:112px}.leyenda .ley-x{margin-left:0}.pnl-tabla{max-height:none}}
+
+/* ---------- selectores de fecha y ajustes del panel ---------- */
+:root{color-scheme:dark}:root[data-tema="claro"]{color-scheme:light}
+input[type=date].inp,input[type=time].inp{cursor:pointer;min-height:42px}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.9;filter:invert(.75) sepia(1) saturate(4) hue-rotate(170deg)}
+:root[data-tema="claro"] input[type=date]::-webkit-calendar-picker-indicator{filter:none}
+.rng{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--txt2)}.rng .inp{width:auto;padding:8px 10px}
+.rngs{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cal tfoot th{text-align:center}
+.ord small{display:block;margin-top:4px;font-size:10.5px;font-weight:700;line-height:1.2;opacity:.95;white-space:normal}
+.ley.edit{cursor:pointer;padding:2px 6px;border-radius:8px}.ley.edit:hover{background:var(--card2)}
+@media (max-width:700px){.rng{flex:1}.rng .inp{flex:1}}

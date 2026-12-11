@@ -126,27 +126,32 @@ export async function cargar() {
   state.cargado = new Date();
 }
 
-/* -------- programación manual del Panel (se guarda en SharePoint: Solicitudes Transporte/programacion.json) -------- */
+/* -------- programación manual y colores de clientes del Panel
+   (se guardan en SharePoint: Solicitudes Transporte/programacion.json → { items, colores }) -------- */
 const ARCH_PROG = 'programacion.json';
-let etagProg = null;
 const revivir = (m) => ({ ...m, fecha: m.fecha ? new Date(`${m.fecha}T00:00`) : null });
-async function cargarManuales() {
-  if (state.demo) { try { state.manuales = (JSON.parse(localStorage.getItem('pst_manuales') || '[]')).map(revivir); } catch { state.manuales = []; } return; }
-  try { const { data, etag } = await G.leerJSON(ARCH_PROG); etagProg = etag; state.manuales = (data?.items || []).map(revivir); }
-  catch { state.manuales = state.manuales || []; }
-}
 const plano = (m) => ({ ...m, fecha: m.fecha instanceof Date ? isoDia(m.fecha) : m.fecha });
-/** Aplica un cambio (agregar, editar o eliminar) a la programación manual, con control de concurrencia. */
-export async function cambiarManuales(fn) {
-  if (state.demo) { state.manuales = fn(state.manuales.map(plano)).map(revivir); localStorage.setItem('pst_manuales', JSON.stringify(state.manuales.map(plano))); return; }
+function aplicar(doc) { state.manuales = (doc?.items || []).map(revivir); state.coloresCliente = doc?.colores || {}; }
+async function cargarManuales() {
+  if (state.demo) {
+    try { const doc = JSON.parse(localStorage.getItem('pst_prog') || 'null') || { items: JSON.parse(localStorage.getItem('pst_manuales') || '[]'), colores: {} }; aplicar(doc); } catch { aplicar(null); }
+    return;
+  }
+  try { const { data } = await G.leerJSON(ARCH_PROG); aplicar(data); } catch { /* se mantiene lo último leído */ }
+}
+/** Aplica un cambio al documento { items, colores } con control de concurrencia (reintenta si otro usuario guardó antes). */
+export async function cambiarProg(fn) {
+  const limpio = (doc) => ({ items: (doc?.items || []).map(plano), colores: { ...(doc?.colores || {}) } });
+  if (state.demo) { const doc = fn(limpio({ items: state.manuales, colores: state.coloresCliente })); localStorage.setItem('pst_prog', JSON.stringify(doc)); aplicar(doc); return; }
   for (let intento = 0; intento < 3; intento++) {
     const { data, etag } = await G.leerJSON(ARCH_PROG);
-    const items = fn((data?.items || []).map((m) => ({ ...m })));
-    try { etagProg = await G.guardarJSON(ARCH_PROG, { items, actualizado: new Date().toISOString(), por: state.user?.email || '' }, etag); state.manuales = items.map(revivir); return; }
+    const doc = fn(limpio(data));
+    try { await G.guardarJSON(ARCH_PROG, { ...doc, actualizado: new Date().toISOString(), por: state.user?.email || '' }, etag); aplicar(doc); return; }
     catch (e) { if (e.status !== 412) throw e; }
   }
   throw new Error('Otro usuario está editando la programación; intenta de nuevo.');
 }
+export const cambiarManuales = (fn) => cambiarProg((doc) => ({ ...doc, items: fn(doc.items) }));
 
 /* ------------------------------ acciones ------------------------------ */
 const conexionActiva = () => { if (!state.demo && !G.getCfg().acciones) throw new Error('La conexión con Power Automate aún no está activa. Por ahora decide y asigna desde el correo.'); };
