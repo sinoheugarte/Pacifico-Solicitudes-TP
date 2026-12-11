@@ -129,6 +129,7 @@ const PREG = { // id de pregunta de Forms → encabezado de la tabla del Excel
   rda29b6555424495ab1799c1a4c62b2e8: 'Lugar de Entrega', rb2c5e4f38a074a5f89cb373538a84631: 'Local', r5a744e81b019418d883dbf6becd3cad4: 'Terminal Devolución/Retiro Cont. Vacío',
   r5e2e706438c144a78f9f11592e7a43fb: 'Vencimiento Sobreestadia', r967754947c8a4b8bb32663900db55fc8: 'Vencimiento Almacenaje', rd764e87829314eb79e459f97d3e221b1: 'Observaciones',
 };
+const Q_DOCS = 'r6cb3625355ef4142892a2545f58eaad4', Q_FOTOS = 'rf7ab7fd3ca724ef0be4b9ef0e5dad57f';
 const fechaForms = (v) => { // "12/11/2026 7:10:05 AM" (UTC) → Date
   const m = String(v || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})\s*(AM|PM)?/i);
   if (!m) { const d = new Date(v); return isNaN(d) ? '' : d; }
@@ -139,12 +140,7 @@ function filaDeRespuesta(nombre, r) {
   const b = r?.body || r || {};
   const f = { _nueva: true, Id: nombre.replace(/\.json$/i, ''), 'Hora de finalización': fechaForms(b.submitDate), 'Correo electrónico': b.responder || '', Nombre: b.responderName || '' };
   for (const [q, h] of Object.entries(PREG)) f[h] = b[q] ?? '';
-  const docs = [], fotos = [];
-  for (const [k, v] of Object.entries(b)) { // preguntas de carga de archivos: JSON [{name, link}]
-    if (PREG[k] || typeof v !== 'string' || !v.trim().startsWith('[')) continue;
-    try { for (const x of JSON.parse(v) || []) (/\.(jpe?g|png|gif|heic|webp|bmp)$/i.test(x.name || '') ? fotos : docs).push(x); } catch { /* */ }
-  }
-  f.Documentos = docs.length ? JSON.stringify(docs) : ''; f.Fotos = fotos.length ? JSON.stringify(fotos) : '';
+  f.Documentos = b[Q_DOCS] || ''; f.Fotos = b[Q_FOTOS] || ''; // JSON [{name, link}] de las preguntas de carga de archivos
   return f;
 }
 async function leerNuevas(idsForms) {
