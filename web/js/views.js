@@ -68,7 +68,9 @@ export function detalle(params) {
     ${puede ? `<div class="decision"><div class="dec-info"><b>Decisión</b><span>Aprueba la solicitud o recházala indicando el motivo.</span></div>
       <div class="dec-motivo"><textarea class="inp" id="motivo" rows="1" placeholder="Motivo del rechazo (obligatorio solo si rechaza)"></textarea></div>
       <div class="dec-b"><button class="btn rojo" data-rec>✕ Rechazar</button><button class="btn verde" data-apr>✓ Aprobar</button></div></div>`
-      : s.estado === 'APROBADA' && esAutorizado() ? `<div class="decision"><div class="dec-info"><b>Aprobada</b><span>Falta asignar el transportista.</span></div><div class="dec-b"><a class="btn" href="#/asignar?id=${s.id}">🚚 Asignar transportista</a></div></div>` : ''}`;
+      : s.estado === 'APROBADA' && esAutorizado() ? (aprobacionConfirmada(s)
+        ? `<div class="decision"><div class="dec-info"><b>Aprobada</b><span>Falta asignar el transportista.</span></div><div class="dec-b"><a class="btn" href="#/asignar?id=${s.id}">🚚 Asignar transportista</a></div></div>`
+        : `<div class="decision"><div class="dec-info"><b>Aprobación en proceso…</b><span>Podrás asignar el transportista en cuanto se registre la aprobación (aprox. 1 a 3 min). Esta pantalla se actualiza sola.</span></div><div class="dec-b"><button class="btn" disabled>⏳ Registrando aprobación</button></div></div>`) : ''}`;
   $('[data-exp]').onclick = () => X.menu({ titulo: `Solicitud N° Orden ${s.orden}`, subtitulo: `${s.cliente} · ${s.tipoCarga}`, kpis: [['Estado', s.estado], ['Fecha servicio', `${fecha(s.fechaServ)} ${s.horario}`]],
     graficos: [], tabla: { cols: ['Sección', 'Campo', 'Valor'], filas: CAMPOS.map(([k, t, sec]) => [sec, t, valor(s, k)]) } });
   const hacer = async (dec) => {
@@ -79,7 +81,9 @@ export function detalle(params) {
     if (!ok) return;
     try { await decidir(s, dec, motivo); celebrar(dec === 'aprobar' ? '✓ Aprobada' : '✕ Rechazada', dec === 'aprobar');
       toast(state.demo ? 'Modo demostración: no se envió ningún correo' : 'Decisión registrada; los avisos salen en segundos');
-      location.hash = dec === 'aprobar' ? `#/asignar?id=${s.id}` : '#/bandeja';
+      // Tras aprobar se queda en el detalle: el botón "Asignar transportista" se habilita solo cuando la aprobación
+      // quedó registrada en el Excel (antes, Procesar Asignación la descartaría)
+      if (dec === 'aprobar') navegarDetalle(s.id); else location.hash = '#/bandeja';
     } catch (e) { toast(e.message, true); }
   };
   $('[data-apr]')?.addEventListener('click', () => hacer('aprobar'));
@@ -97,9 +101,15 @@ function celebrar(texto, bien = true) {
 }
 
 /* ============================ ASIGNAR TRANSPORTISTA ============================ */
+/* Procesar Asignación solo envía si el Excel ya dice APROBADA. Si se asigna mientras la aprobación hecha desde la
+   app todavía se procesa, el flujo la descarta. Por eso se espera la confirmación. */
+const navegarDetalle = (id) => { if (location.hash === `#/solicitud?id=${id}`) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = `#/solicitud?id=${id}`; };
+const aprobacionConfirmada = (s) => state.demo || !s.estadoReal || s.estadoReal === 'APROBADA';
+
 export function asignarVista(params) {
   const s = buscarSol(params.get('id'));
   if (!s) { vista().innerHTML = '<div class="vacio">No se encontró la solicitud.</div>'; return; }
+  if (s.estado === 'APROBADA' && !aprobacionConfirmada(s)) { vista().innerHTML = `<a class="volver" href="#/solicitud?id=${s.id}">‹ Detalle</a><div class="vacio">⏳ La aprobación aún se está registrando. Podrás asignar el transportista en 1 a 3 minutos.</div>`; return; }
   if (s.estado !== 'APROBADA') { vista().innerHTML = `<a class="volver" href="#/bandeja">‹ Bandeja</a><div class="vacio">Esta solicitud está <b>${esc(s.estado)}</b>${s.transportistas.length ? `: asignada a ${esc(s.transportistas.join(', '))}` : ''}.</div>`; return; }
   vista().innerHTML = `
     <a class="volver" href="#/solicitud?id=${s.id}">‹ Detalle</a>

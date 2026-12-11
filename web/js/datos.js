@@ -181,14 +181,18 @@ const REC_KEY = 'pst_recientes'; // se guarda en el navegador: sobrevive a recar
 const leerRec = () => { try { return JSON.parse(localStorage.getItem(REC_KEY) || '{}'); } catch { return {}; } };
 const guardarRec = (o) => { try { localStorage.setItem(REC_KEY, JSON.stringify(o)); } catch { /* sin storage */ } };
 function recordar(s, previo, cambios) {
-  const o = leerRec();
-  o[String(s.id)] = { cambios, previo, hasta: Date.now() + 10 * 6e4 };
+  const o = leerRec(), id = String(s.id), ant = o[id];
+  // Aprobar y luego asignar: se guardan ambos estados previos para que la asignación no se pierda si el
+  // Excel aún muestra "POR REVISAR"
+  const previos = [...new Set([...(ant && Date.now() <= ant.hasta ? ant.previos || [ant.previo] : []), previo])];
+  o[id] = { cambios: { ...(ant && Date.now() <= ant.hasta ? ant.cambios : {}), ...cambios }, previos, hasta: Date.now() + 10 * 6e4 };
   guardarRec(o);
 }
 function aplicarRecientes(s) {
   const o = leerRec(), id = String(s.id), r = o[id];
+  s.estadoReal = s.estado; // lo que dice el Excel (confirmado por los flujos)
   if (!r) return s;
-  if (Date.now() > r.hasta || s.estado !== r.previo) { delete o[id]; guardarRec(o); return s; }
+  if (Date.now() > r.hasta || !(r.previos || [r.previo]).includes(s.estado)) { delete o[id]; guardarRec(o); return s; }
   const c = { ...r.cambios };
   for (const k of ['fechaDecision', 'fechaEnvio']) if (c[k]) c[k] = new Date(c[k]);
   return Object.assign(s, c);
@@ -234,6 +238,7 @@ export async function decidir(s, decision, motivo) {
   conexionActiva();
   if (!state.demo) await G.crearAccion({ Title: s.id, TipoAccion: 'DECISION', Decision: decision, Motivo: motivo || '', EstadoAccion: 'PENDIENTE' });
   const previo = s.estado;
+  s.estadoReal = s.estadoReal || previo;
   Object.assign(s, { estado: decision === 'aprobar' ? 'APROBADA' : 'RECHAZADA', decididoPor: state.user?.nombre || 'Usuario', fechaDecision: new Date(), motivo: motivo || '' });
   recordar(s, previo, { estado: s.estado, decididoPor: s.decididoPor, fechaDecision: s.fechaDecision, motivo: s.motivo });
 }

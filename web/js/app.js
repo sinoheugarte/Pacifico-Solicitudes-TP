@@ -73,7 +73,7 @@ function navegar() {
 }
 
 async function recargar(silencioso = false) {
-  const firma = () => state.solicitudes.map((s) => `${s.id}:${s.estado}:${s.transportistas.join(',')}`).join('|');
+  const firma = () => state.solicitudes.map((s) => `${s.id}:${s.estado}:${s.estadoReal || ''}:${s.transportistas.join(',')}`).join('|');
   const antes = new Set(state.solicitudes.map((s) => s.id)), f0 = firma();
   try {
     await cargar();
@@ -94,7 +94,8 @@ async function autoActualizar() {
   ultimaCarga = Date.now();
   const cambio = await recargar(true);
   const ruta = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?')[0];
-  if (cambio && ['bandeja', 'dashboard', 'panel'].includes(ruta) && !document.querySelector('.modal-fondo')) navegar();
+  const escribiendo = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && document.activeElement.value;
+  if (cambio && ['bandeja', 'dashboard', 'panel', 'solicitud'].includes(ruta) && !document.querySelector('.modal-fondo') && !escribiendo) navegar();
 }
 setInterval(autoActualizar, 20000);
 document.addEventListener('visibilitychange', autoActualizar);
