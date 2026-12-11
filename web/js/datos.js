@@ -157,13 +157,13 @@ export const cambiarManuales = (fn) => cambiarProg((doc) => ({ ...doc, items: fn
 const conexionActiva = () => { if (!state.demo && !G.getCfg().acciones) throw new Error('La conexión con Power Automate aún no está activa. Por ahora decide y asigna desde el correo.'); };
 export async function decidir(s, decision, motivo) {
   conexionActiva();
-  if (!state.demo) await G.crearAccion({ Title: s.id, Tipo: 'DECISION', Decision: decision, Motivo: motivo || '', Estado: 'PENDIENTE' });
+  if (!state.demo) await G.crearAccion({ Title: s.id, TipoAccion: 'DECISION', Decision: decision, Motivo: motivo || '', EstadoAccion: 'PENDIENTE' });
   s.estado = decision === 'aprobar' ? 'APROBADA' : 'RECHAZADA';
   s.decididoPor = state.user?.nombre || 'Usuario'; s.fechaDecision = new Date(); s.motivo = motivo || '';
 }
 export async function asignar(s, items) {
   conexionActiva();
-  if (!state.demo) await G.crearAccion({ Title: s.id, Tipo: 'ASIGNACION', Items: JSON.stringify(items.map((x) => ({ n: x.nombre, t: '1', i: x.instrucciones || '' }))), Estado: 'PENDIENTE' });
+  if (!state.demo) await G.crearAccion({ Title: s.id, TipoAccion: 'ASIGNACION', Items: JSON.stringify(items.map((x) => ({ n: x.nombre, t: '1', i: x.instrucciones || '' }))), EstadoAccion: 'PENDIENTE' });
   s.estado = 'ENVIADO'; s.transportistas = items.map((x) => x.nombre); s.fechaEnvio = new Date(); s.asignadoPor = state.user?.nombre || 'Usuario';
 }
 

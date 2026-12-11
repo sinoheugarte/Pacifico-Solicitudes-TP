@@ -33,7 +33,7 @@ Durante el período de prueba la aprobación también sigue llegando por correo.
 1. **Entra ID:** registro propio *Solicitudes TP – Pacífico* (`7538bb04-0cf2-438a-8a63-8ae25a91dd9a`), plataforma *Aplicación de página única* con
    `https://sinoheugarte.github.io/Pacifico-Solicitudes-TP/`.
 2. **GitHub Pages:** *Settings → Pages → Source: GitHub Actions*.
-3. **SharePoint:** lista **Acciones** (Título, Tipo, Decision, Motivo, Items, Estado) en el sitio PacificoTP.
+3. **SharePoint:** lista **Acciones** (Título, TipoAccion, Decision, Motivo, Items, EstadoAccion) en el sitio PacificoTP.
 4. En la app, *Ajustes* permite indicar el archivo Excel y los nombres de las tablas.
 
 ## App nativa
