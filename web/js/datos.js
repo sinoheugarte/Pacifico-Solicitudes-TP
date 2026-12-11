@@ -33,7 +33,8 @@ function generarDemo() {
   for (let i = 0; i < 96; i++) {
     const diasAtras = Math.floor((i / 96) * 75 + r() * 2);
     const sol = new Date(hoy.getTime() - diasAtras * 864e5 - Math.floor(r() * 10) * 36e5);
-    const serv = new Date(sol.getTime() + (1 + Math.floor(r() * 3)) * 864e5);
+    const serv = i < 34 ? new Date(hoy.getTime() + (Math.floor(r() * 12) - 1) * 864e5) : new Date(sol.getTime() + (1 + Math.floor(r() * 3)) * 864e5);
+    serv.setHours(0, 0, 0, 0);
     const cont = r() < 0.62;
     const reciente = i < 14;
     let estado = reciente ? (i < 6 ? 'POR REVISAR' : i < 10 ? 'APROBADA' : 'ENVIADO') : r() < 0.08 ? 'RECHAZADA' : r() < 0.04 ? 'APROBADA' : 'ENVIADO';
@@ -46,7 +47,7 @@ function generarDemo() {
     const orden = String(9990 - i * 7 + Math.floor(r() * 5));
     const cliente = pick(CLIENTES);
     lista.push({
-      id: String(2000 - i), fechaSol: sol, fechaServ: serv, horario: `${String(6 + Math.floor(r() * 12)).padStart(2, '0')}:00`,
+      id: String(2000 - i), fechaSol: sol, fechaServ: serv, horario: `${String([6, 7, 8, 9, 10, 13, 14, 15, 16][Math.floor(r() * 9)]).padStart(2, '0')}:00`,
       orden, cliente, tipoCarga: cont ? 'Contenerizada' : 'Carga Suelta', mercancia: pick(MERC), tipoMerc: 'Carga General',
       tipoBultos: cont ? 'Bultos' : pick(['Rollos', 'Pallets', 'Cajas']), peso: Math.round(2000 + r() * 28000), cantBultos: Math.round(1 + r() * 990),
       medidas: cont ? '-' : '40X40X40', c20: cont && r() < 0.4 ? 1 + Math.floor(r() * 2) : '-', c40: cont ? 1 + Math.floor(r() * 2) : '-',
@@ -121,7 +122,30 @@ async function cargarReal() {
 export async function cargar() {
   if (state.demo) { state.solicitudes = generarDemo(); state.transportistas = TRANSP; }
   else state.solicitudes = await cargarReal();
+  await cargarManuales();
   state.cargado = new Date();
+}
+
+/* -------- programación manual del Panel (se guarda en SharePoint: Solicitudes Transporte/programacion.json) -------- */
+const ARCH_PROG = 'programacion.json';
+let etagProg = null;
+const revivir = (m) => ({ ...m, fecha: m.fecha ? new Date(`${m.fecha}T00:00`) : null });
+async function cargarManuales() {
+  if (state.demo) { try { state.manuales = (JSON.parse(localStorage.getItem('pst_manuales') || '[]')).map(revivir); } catch { state.manuales = []; } return; }
+  try { const { data, etag } = await G.leerJSON(ARCH_PROG); etagProg = etag; state.manuales = (data?.items || []).map(revivir); }
+  catch { state.manuales = state.manuales || []; }
+}
+const plano = (m) => ({ ...m, fecha: m.fecha instanceof Date ? isoDia(m.fecha) : m.fecha });
+/** Aplica un cambio (agregar, editar o eliminar) a la programación manual, con control de concurrencia. */
+export async function cambiarManuales(fn) {
+  if (state.demo) { state.manuales = fn(state.manuales.map(plano)).map(revivir); localStorage.setItem('pst_manuales', JSON.stringify(state.manuales.map(plano))); return; }
+  for (let intento = 0; intento < 3; intento++) {
+    const { data, etag } = await G.leerJSON(ARCH_PROG);
+    const items = fn((data?.items || []).map((m) => ({ ...m })));
+    try { etagProg = await G.guardarJSON(ARCH_PROG, { items, actualizado: new Date().toISOString(), por: state.user?.email || '' }, etag); state.manuales = items.map(revivir); return; }
+    catch (e) { if (e.status !== 412) throw e; }
+  }
+  throw new Error('Otro usuario está editando la programación; intenta de nuevo.');
 }
 
 /* ------------------------------ acciones ------------------------------ */

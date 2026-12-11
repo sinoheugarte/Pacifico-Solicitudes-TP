@@ -5,6 +5,7 @@ export const state = {
   demo: true,          // true = datos de ejemplo (prototipo); false = Excel / SharePoint reales
   solicitudes: [],
   transportistas: [],
+  manuales: [],      // programación ingresada a mano en el Panel
   autorizados: [],
   cargado: null,
 };

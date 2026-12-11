@@ -1,0 +1,149 @@
+// Panel: programación de órdenes como calendario. Columnas = fechas de servicio, filas = horario.
+// Cada celda muestra N° de orden, cliente y CS (carga suelta) / CT (contenerizada), con el color del cliente.
+// Incluye leyenda de colores, conteo y proyección por día, y programación ingresada a mano.
+import { state, esc, $, $$, isoDia, fecha, toast, modal, grafico, destruirGraficos, esAutorizado } from './core.js?v=__V__';
+import { cambiarManuales } from './datos.js?v=__V__';
+import * as X from './exportar.js?v=__V__';
+
+// 20 colores bien diferenciados (sin tonos casi iguales)
+const COLORES = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#db2777', '#ca8a04', '#4338ca', '#0d9488',
+  '#65a30d', '#9f1239', '#92400e', '#475569', '#c026d3', '#1e3a8a', '#d97706', '#6d28d9', '#0369a1', '#b91c1c'];
+const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+let inicio = null, ndias = null;
+
+const normCli = (c) => String(c || 'SIN CLIENTE').trim().toUpperCase();
+/** Color fijo por cliente: cada cliente parte de su posición según su nombre y, si ese color ya lo tiene otro
+    cliente, toma el siguiente libre. Así no se repiten colores y cada cliente conserva el suyo entre cargas. */
+let mapaColores = null, firmaColores = '';
+export function colorCliente(c) {
+  const todos = [...new Set([...state.solicitudes.map((s) => normCli(s.cliente)), ...(state.manuales || []).map((m) => normCli(m.cliente)), normCli(c)])].sort();
+  const firma = todos.join('|');
+  if (firma !== firmaColores) {
+    mapaColores = {}; const usados = new Set();
+    for (const n of todos) {
+      let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      let i = h % COLORES.length, k = 0;
+      while (usados.has(i) && k < COLORES.length) { i = (i + 1) % COLORES.length; k++; }
+      usados.add(i); mapaColores[n] = COLORES[i];
+    }
+    firmaColores = firma;
+  }
+  return mapaColores[normCli(c)];
+}
+const hora = (v) => {
+  if (v === null || v === undefined || v === '') return 'Sin hora';
+  if (typeof v === 'number') { const m = Math.round(v * 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
+  if (v instanceof Date) return `${String(v.getHours()).padStart(2, '0')}:${String(v.getMinutes()).padStart(2, '0')}`;
+  const m = /(\d{1,2})[:.h](\d{2})/.exec(String(v)); if (m) return `${m[1].padStart(2, '0')}:${m[2]}`;
+  const s = /^(\d{1,2})\s*(am|pm)?$/i.exec(String(v).trim()); if (s) { let hh = +s[1]; if (/pm/i.test(s[2] || '') && hh < 12) hh += 12; return `${String(hh).padStart(2, '0')}:00`; }
+  return String(v).trim();
+};
+const tipo = (t) => (/suelta|^cs$/i.test(String(t)) ? 'CS' : /conten|^ct$/i.test(String(t)) ? 'CT' : String(t || '').slice(0, 3).toUpperCase());
+
+/** Todas las órdenes programadas: las del Forms (excepto rechazadas) y las ingresadas a mano. */
+function programadas() {
+  const deForms = state.solicitudes.filter((s) => s.fechaServ && !['RECHAZADA', 'SIN REGISTRO'].includes(s.estado)).map((s) => ({
+    id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado,
+  }));
+  const man = (state.manuales || []).filter((m) => m.fecha).map((m) => ({ ...m, origen: 'manual', hora: hora(m.hora), cliente: normCli(m.cliente), tipo: tipo(m.tipo) }));
+  return [...deForms, ...man];
+}
+
+export function panel() {
+  destruirGraficos();
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  if (!ndias) ndias = innerWidth < 700 ? 3 : innerWidth < 1200 ? 7 : 14;
+  if (!inicio) inicio = new Date(hoy.getTime() - (ndias >= 7 ? 864e5 : 0));
+  const dias = Array.from({ length: ndias }, (_, i) => new Date(inicio.getTime() + i * 864e5));
+  const claves = dias.map(isoDia);
+  const todas = programadas();
+  const enRango = todas.filter((o) => claves.includes(isoDia(o.fecha)));
+  const horas = [...new Set(enRango.map((o) => o.hora))].sort((a, b) => (a === 'Sin hora') - (b === 'Sin hora') || a.localeCompare(b));
+  const celda = {}; enRango.forEach((o) => { const k = `${isoDia(o.fecha)}|${o.hora}`; (celda[k] = celda[k] || []).push(o); });
+  const porDia = Object.fromEntries(claves.map((k) => [k, enRango.filter((o) => isoDia(o.fecha) === k).length]));
+  const clientes = [...new Set(enRango.map((o) => o.cliente))].sort();
+  // proyección (desde hoy, próximos 14 días, sin importar el rango visible)
+  const prox = Array.from({ length: 14 }, (_, i) => isoDia(new Date(hoy.getTime() + i * 864e5)));
+  const cuenta = (k) => todas.filter((o) => isoDia(o.fecha) === k).length;
+  const proyeccion = prox.map((k) => [k, cuenta(k)]);
+  const pico = proyeccion.reduce((m, x) => (x[1] > m[1] ? x : m), ['', 0]);
+  const sem = proyeccion.slice(0, 7).reduce((a, x) => a + x[1], 0);
+  const puede = esAutorizado();
+  const chip = (o) => {
+    const c = colorCliente(o.cliente);
+    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}`)}">
+      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i></button>`;
+  };
+  $('#vista').innerHTML = `
+    <section class="hero"><div><h1>Panel de programación</h1><p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
+      <div class="hero-k"><div><b>${cuenta(prox[0])}</b><span>Hoy</span></div><div><b>${cuenta(prox[1])}</b><span>Mañana</span></div><div><b>${sem}</b><span>Próximos 7 días</span></div><div><b>${pico[1] ? `${pico[1]}` : '—'}</b><span>Día pico ${pico[1] ? fecha(new Date(`${pico[0]}T00:00`)).slice(0, 5) : ''}</span></div></div></section>
+    <div class="pnl-barra">
+      <div class="seg"><button data-nav="-1">◀</button><button data-nav="0">Hoy</button><button data-nav="1">▶</button></div>
+      <div class="seg">${[3, 7, 14, 30].map((n) => `<button class="${n === ndias ? 'on' : ''}" data-n="${n}">${n} días</button>`).join('')}</div>
+      <span class="pnl-rango">${fecha(dias[0])} – ${fecha(dias[dias.length - 1])} · <b>${enRango.length}</b> órdenes</span>
+      <span class="sep"></span>
+      ${puede ? '<button class="btn" data-nueva>＋ Programar orden</button>' : ''}<button class="btn sec" data-exp>⇪ Exportar</button>
+    </div>
+    <div class="leyenda">${clientes.length ? clientes.map((c) => `<span><i style="background:${colorCliente(c)}"></i>${esc(c)}</span>`).join('') : '<span class="sutil">Sin órdenes en este rango</span>'}<span class="sutil ley-x">CS = carga suelta · CT = contenerizada · ✍ = ingresada a mano</span></div>
+    <div class="pnl-tabla"><table class="cal">
+      <thead><tr><th class="h">Horario</th>${dias.map((d, i) => { const k = claves[i]; const esHoy = k === isoDia(hoy);
+        return `<th class="${esHoy ? 'hoy' : d < hoy ? 'pas' : ''}"><span>${DIAS[d.getDay()]}</span><b>${fecha(d).slice(0, 5)}</b><em>${porDia[k]} ord.</em></th>`; }).join('')}</tr></thead>
+      <tbody>${horas.length ? horas.map((h) => `<tr><th class="h">${esc(h)}</th>${claves.map((k, i) => {
+        const l = celda[`${k}|${h}`] || []; return `<td class="${k === isoDia(hoy) ? 'hoy' : dias[i] < hoy ? 'pas' : ''}" data-f="${k}" data-h="${esc(h)}">${l.map(chip).join('')}</td>`; }).join('')}</tr>`).join('')
+        : `<tr><td colspan="${ndias + 1}" class="vacio-c">No hay órdenes programadas en estas fechas.${puede ? ' Usa <b>＋ Programar orden</b> para agregar una.' : ''}</td></tr>`}</tbody>
+      <tfoot><tr><th class="h">Total</th>${claves.map((k) => `<th>${porDia[k]}</th>`).join('')}</tr></tfoot>
+    </table></div>
+    <div class="g pnl-proy"><h3>Proyección · órdenes de los próximos 14 días</h3><div class="gc"><canvas id="gProy" data-titulo="Proyección de órdenes (14 días)"></canvas></div></div>`;
+
+  $$('[data-nav]').forEach((b) => b.onclick = () => { const n = +b.dataset.nav; inicio = n === 0 ? new Date(hoy.getTime() - (ndias >= 7 ? 864e5 : 0)) : new Date(inicio.getTime() + n * ndias * 864e5); panel(); });
+  $$('[data-n]').forEach((b) => b.onclick = () => { ndias = +b.dataset.n; panel(); });
+  $('[data-nueva]')?.addEventListener('click', () => editar({ fecha: isoDia(hoy) }));
+  $('.cal tbody').addEventListener('click', (e) => {
+    const b = e.target.closest('.ord');
+    if (b) { const [org, id] = b.dataset.o.split(':'); if (org === 'forms') location.hash = `#/solicitud?id=${id}`; else if (puede) editar(state.manuales.find((m) => m.id === id)); return; }
+    const td = e.target.closest('td[data-f]'); if (td && puede) editar({ fecha: td.dataset.f, hora: td.dataset.h === 'Sin hora' ? '' : td.dataset.h });
+  });
+  grafico($('#gProy'), { type: 'bar', data: { labels: proyeccion.map(([k]) => `${DIAS[new Date(`${k}T00:00`).getDay()]} ${k.slice(8, 10)}/${k.slice(5, 7)}`),
+    datasets: [{ data: proyeccion.map(([, v]) => v), backgroundColor: proyeccion.map((x, i) => (i === 0 ? '#f59e0b' : x === pico ? '#f472b6' : '#38bdf8')), borderRadius: 8 }] },
+    options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+  $('[data-exp]').onclick = () => X.menu({
+    titulo: 'Panel de programación de órdenes', subtitulo: `${fecha(dias[0])} – ${fecha(dias[dias.length - 1])}`,
+    kpis: [['Órdenes en el rango', enRango.length], ['Hoy', cuenta(prox[0])], ['Próximos 7 días', sem], ['Clientes', clientes.length]],
+    graficos: [$('#gProy')],
+    tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', 'Origen', 'Estado'],
+      filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada']) },
+  });
+}
+
+/** Ventana para ingresar o editar una orden programada a mano. */
+async function editar(m = {}) {
+  const nueva = !m.id;
+  const clientes = [...new Set([...state.solicitudes.map((s) => normCli(s.cliente)), ...(state.manuales || []).map((x) => normCli(x.cliente))])].sort();
+  const f = m.fecha instanceof Date ? isoDia(m.fecha) : m.fecha || '';
+  const r = await modal({
+    titulo: nueva ? 'Programar orden' : `Orden ${m.orden} (ingresada a mano)`, ok: nueva ? 'Guardar' : 'Guardar cambios',
+    cuerpo: `<div class="form2">
+      <label>N° Orden<input class="inp" name="orden" value="${esc(m.orden || '')}" required></label>
+      <label>Cliente<input class="inp" name="cliente" list="pnlCli" value="${esc(m.cliente || '')}" required><datalist id="pnlCli">${clientes.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+      <label>Tipo de carga<select class="inp" name="tipo"><option value="CT"${m.tipo === 'CT' ? ' selected' : ''}>CT · Contenerizada</option><option value="CS"${m.tipo === 'CS' ? ' selected' : ''}>CS · Carga suelta</option></select></label>
+      <label>Fecha de servicio<input class="inp" type="date" name="fecha" value="${esc(f)}" required></label>
+      <label>Horario<input class="inp" type="time" name="hora" value="${esc(m.hora && m.hora !== 'Sin hora' ? m.hora : '')}"></label>
+      <label class="ancho">Nota (opcional)<input class="inp" name="nota" value="${esc(m.nota || '')}"></label>
+      ${nueva ? '' : '<button type="button" class="btn rojo ancho" data-borrar>🗑 Eliminar esta orden</button>'}</div>`,
+    alAbrir: (el) => el.querySelector('[data-borrar]')?.addEventListener('click', async () => {
+      if (!confirm(`¿Eliminar la orden ${m.orden} de la programación?`)) return;
+      try { await cambiarManuales((l) => l.filter((x) => x.id !== m.id)); el.querySelector('.x').click(); toast('Orden eliminada'); panel(); } catch (e) { toast(e.message, true); }
+    }),
+    onOk: (el) => {
+      const v = Object.fromEntries([...el.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim()]));
+      if (!v.orden || !v.cliente || !v.fecha) throw new Error('Completa N° Orden, Cliente y Fecha');
+      return { ...v, cliente: normCli(v.cliente) };
+    },
+  });
+  if (!r) return;
+  try {
+    const item = { ...r, id: m.id || `m${Date.now().toString(36)}`, por: state.user?.email || '', actualizado: new Date().toISOString() };
+    await cambiarManuales((l) => (nueva ? [...l, item] : l.map((x) => (x.id === m.id ? item : x))));
+    toast(nueva ? `Orden ${r.orden} programada ✓` : 'Cambios guardados ✓'); panel();
+  } catch (e) { toast(e.message, true); }
+}

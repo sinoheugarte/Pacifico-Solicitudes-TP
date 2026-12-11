@@ -4,9 +4,10 @@ import * as G from './graph.js?v=__V__';
 import { cargar } from './datos.js?v=__V__';
 import { mostrarIntro } from './intro.js?v=__V__';
 import * as V from './views.js?v=__V__';
+import { panel } from './panel.js?v=__V__';
 
-const RUTAS = { bandeja: V.bandeja, solicitud: V.detalle, asignar: V.asignarVista, dashboard: V.dashboard, reportes: V.reportes, ajustes: V.ajustes };
-const MENU = [['bandeja', '📥', 'Bandeja'], ['dashboard', '📊', 'Dashboard'], ['reportes', '📑', 'Reportes'], ['ajustes', '⚙️', 'Ajustes']];
+const RUTAS = { bandeja: V.bandeja, panel, solicitud: V.detalle, asignar: V.asignarVista, dashboard: V.dashboard, reportes: V.reportes, ajustes: V.ajustes };
+const MENU = [['bandeja', '📥', 'Bandeja'], ['panel', '🗓️', 'Panel'], ['dashboard', '📊', 'Dashboard'], ['reportes', '📑', 'Reportes'], ['ajustes', '⚙️', 'Ajustes']];
 const root = () => $('#app');
 const VERSION_APP = '__V__';
 const temaBtns = () => { const t = document.documentElement.dataset.tema === 'claro' ? 'claro' : 'oscuro';
@@ -89,7 +90,7 @@ async function autoActualizar() {
   ultimaCarga = Date.now();
   const cambio = await recargar(true);
   const ruta = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?')[0];
-  if (cambio && ['bandeja', 'dashboard'].includes(ruta) && !document.querySelector('.modal-fondo')) navegar();
+  if (cambio && ['bandeja', 'dashboard', 'panel'].includes(ruta) && !document.querySelector('.modal-fondo')) navegar();
 }
 setInterval(autoActualizar, 60000);
 document.addEventListener('visibilitychange', autoActualizar);

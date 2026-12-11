@@ -22,6 +22,7 @@ Durante el período de prueba la aprobación también sigue llegando por correo.
 ## Funcionalidades
 - Presentación de entrada animada con banda sonora (se salta con un toque).
 - Modo **demostración** con datos de ejemplo, y modo **real** con el Excel y SharePoint.
+- **Panel de programación**: calendario fechas × horario con N° orden, cliente y CS/CT, color por cliente, leyenda, totales y proyección de 14 días; programación manual guardada en SharePoint (`Solicitudes Transporte/programacion.json`).
 - Bandeja con pestañas y buscador; detalle con línea de tiempo (solicitud → aprobación → transportista).
 - Dashboard: indicadores, solicitudes por día, estado, tipo de carga, clientes, transportistas, autorizados; rangos 7/30/90/365 días.
 - Reportes: general, por transportista, por cliente, tiempos de atención y rechazadas.
