@@ -241,3 +241,6 @@ tr:hover td{background:rgba(56,189,248,.06)}
 :root[data-tema="claro"] .cab .btn.sec{color:#fff;border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.1)}
 *{scrollbar-color:rgba(148,163,184,.35) transparent;scrollbar-width:thin}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:rgba(148,163,184,.35);border-radius:10px}::-webkit-scrollbar-track{background:transparent}
+.lateral .actualizar{width:100%;justify-content:flex-start;gap:12px;padding:11px 14px}
+.lateral .actualizar span{font-size:18px}
+[data-recargar].girando span,.btn.ico[data-recargar].girando{display:inline-block;animation:gira .9s linear infinite}

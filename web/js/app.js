@@ -47,12 +47,16 @@ function marco() {
   root().innerHTML = `
     <aside class="lateral"><div class="marca"><img src="img/logo.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div></div>
       <nav>${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>
+      <button class="btn sec actualizar" data-recargar title="Volver a leer el Excel"><span>⟳</span> Actualizar datos</button>
       ${temaBtns()}
       <div class="usuario"><span class="av">${esc((state.user?.nombre || 'D')[0])}</span><div><b>${esc(state.user?.nombre || 'Demostración')}</b><small>${esc(state.user?.email || 'Datos de ejemplo')}</small></div></div></aside>
     <header class="superior"><img src="img/logo.png" alt=""><b>Solicitudes TP</b>${temaBtns()}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
     <main id="vista"></main>
     <nav class="inferior">${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
-  $('[data-recargar]').onclick = async () => { await recargar(); navegar(); };
+  $$('[data-recargar]').forEach((b) => { b.onclick = async () => {
+    b.classList.add('girando'); b.disabled = true;
+    try { await recargar(); navegar(); } finally { b.classList.remove('girando'); b.disabled = false; }
+  }; });
 }
 
 function navegar() {
