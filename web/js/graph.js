@@ -477,12 +477,61 @@ async function libro(archivo) {
   libroCache = { archivo, ruta };
   return ruta;
 }
+/* Lectura del libro: se descarga el archivo y se lee en el navegador (ExcelJS). No usa la API de "workbook"
+   de Graph, que en algunos libros de SharePoint responde "Could not obtain a WAC access token". */
+let libroDatos = null; // { archivo, p: Promise<Workbook>, t }
+function libroExcel(archivo) {
+  if (libroDatos?.archivo === archivo && Date.now() - libroDatos.t < 15000) return libroDatos.p;
+  const p = (async () => {
+    const r = await g(`${await libro(archivo)}/content`, { raw: true });
+    if (!r.ok) throw new Error(`No se pudo descargar "${archivo}" (${r.status})`);
+    const wb = new window.ExcelJS.Workbook();
+    await wb.xlsx.load(await r.arrayBuffer());
+    return wb;
+  })();
+  libroDatos = { archivo, p, t: Date.now() };
+  p.catch(() => { libroDatos = null; });
+  return p;
+}
+const celda = (v) => {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return new Date(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate(), v.getUTCHours(), v.getUTCMinutes(), v.getUTCSeconds());
+  if (typeof v === 'object') {
+    if ('result' in v) return celda(v.result);
+    if (v.richText) return v.richText.map((t) => t.text).join('');
+    if ('text' in v) return typeof v.text === 'object' ? celda(v.text) : v.text;
+    if (v.hyperlink) return v.hyperlink;
+    if (v.error) return '';
+  }
+  return v;
+};
+const refA = (ref) => { const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(String(ref || '').replace(/\$/g, '')); if (!m) return null;
+  const col = (c) => [...c].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0); return { c1: col(m[1]), r1: +m[2], c2: col(m[3]), r2: +m[4] }; };
 /** Lee una tabla de Excel del sitio y la devuelve como lista de objetos { encabezado: valor }. */
 export async function leerTabla(tabla, archivo = getCfg().excel) {
-  const base = `${await libro(archivo)}/workbook/tables('${encodeURIComponent(tabla)}')`;
-  const r = await g(`${base}/range?$select=values`);
-  const [enc0, ...filas] = r.values || [];
-  return filas.filter((f) => f.some((v) => v !== '' && v !== null)).map((f) => Object.fromEntries(enc0.map((h, i) => [String(h).trim(), f[i]])));
+  const wb = await libroExcel(archivo);
+  let ws = null, rango = null;
+  wb.eachSheet((h) => {
+    if (ws) return;
+    const t = h.tables?.[tabla] || (h.getTable ? (() => { try { return h.getTable(tabla); } catch { return null; } })() : null);
+    if (t) { ws = h; rango = refA(t.table?.tableRef || t.table?.ref || t.model?.tableRef || t.ref); }
+  });
+  if (!ws) ws = wb.getWorksheet(tabla) || (/forms/i.test(tabla) ? wb.worksheets[0] : null);
+  if (!ws) throw new Error(`No se encontró la tabla "${tabla}" en ${archivo}`);
+  if (!rango) { // sin rango de tabla: primera fila con datos = encabezados, desde la primera columna con datos
+    let r1 = 1; while (r1 < 10 && !ws.getRow(r1).actualCellCount) r1++;
+    const fila = ws.getRow(r1); let c1 = 1; while (c1 < 30 && !celda(fila.getCell(c1).value)) c1++;
+    let c2 = c1; while (celda(fila.getCell(c2 + 1).value) !== '') c2++;
+    rango = { c1, r1, c2, r2: ws.rowCount };
+  }
+  const enc0 = []; for (let c = rango.c1; c <= rango.c2; c++) enc0.push(String(celda(ws.getRow(rango.r1).getCell(c).value)).trim());
+  const out = [];
+  for (let r = rango.r1 + 1; r <= Math.max(rango.r2, rango.r1 + 1); r++) {
+    const fila = ws.getRow(r), o = {}; let algo = false;
+    enc0.forEach((h, i) => { const v = celda(fila.getCell(rango.c1 + i).value); o[h] = v; if (v !== '' && v !== null) algo = true; });
+    if (algo) out.push(o);
+  }
+  return out;
 }
 /** Crea un elemento en la lista de SharePoint (decisiones y asignaciones hechas desde la app). */
 export async function crearAccion(campos) {

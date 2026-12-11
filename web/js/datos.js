@@ -80,6 +80,7 @@ function buscar(fila, claves) {
 }
 const excelFecha = (v) => {
   if (v === '' || v === null || v === undefined) return null;
+  if (v instanceof Date) return isNaN(v) ? null : v;
   if (typeof v === 'number') { const ms = Math.round((v - 25569) * 864e5); return new Date(ms + new Date(ms).getTimezoneOffset() * 6e4); }
   const d = new Date(String(v).trim().replace(' ', 'T'));
   return isNaN(d) ? null : d;
