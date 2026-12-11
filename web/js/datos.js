@@ -83,7 +83,10 @@ const excelFecha = (v) => {
   if (v === '' || v === null || v === undefined) return null;
   if (v instanceof Date) return isNaN(v) ? null : v;
   if (typeof v === 'number') { const ms = Math.round((v - 25569) * 864e5); return new Date(ms + new Date(ms).getTimezoneOffset() * 6e4); }
-  const d = new Date(String(v).trim().replace(' ', 'T'));
+  const t = String(v).trim();
+  const f = t.match(/^(\d{4})-(\d{2})-(\d{2})$/); // fecha sola (Forms): día local, no medianoche UTC
+  if (f) return new Date(+f[1], f[2] - 1, +f[3]);
+  const d = new Date(t.replace(' ', 'T'));
   return isNaN(d) ? null : d;
 };
 const archivos = (v) => {
@@ -103,7 +106,8 @@ const ESPEJO = 'datos.json';
 const ESPEJO_MAX_MIN = 20;
 const valorEspejo = (v) => (typeof v === 'string' && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v.trim()) ? Number(v) : v ?? '');
 const filasEspejo = (arr) => (Array.isArray(arr) ? arr : []).map((f) => Object.fromEntries(Object.entries(f)
-  .filter(([k]) => !k.startsWith('@odata') && k !== 'ItemInternalId').map(([k, v]) => [k.trim(), valorEspejo(v)])));
+  .filter(([k]) => !k.startsWith('@odata') && k !== 'ItemInternalId')
+  .map(([k, v]) => [k.replace(/_x([0-9a-f]{4})_/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).trim(), valorEspejo(v)])));
 async function leerEspejo() {
   try {
     const { data } = await G.leerJSON(ESPEJO);
@@ -113,12 +117,48 @@ async function leerEspejo() {
   } catch { return null; }
 }
 
+/* Respuestas nuevas: el flujo de Forms guarda cada respuesta en "nuevas/<id>.json" al instante. La tabla de Forms
+   del Excel solo se sincroniza cuando alguien abre el libro, así que mientras tanto la solicitud se arma desde ahí. */
+const PREG = { // id de pregunta de Forms → encabezado de la tabla del Excel
+  rb888acc8c4d84993bebbbbf712ec70d3: 'Fecha de Solicitud', r2a436db996c047eeb1fb79808266b8fd: 'Fecha de Servicio', r3649f451c9ca43c8b6f005c7faeff998: 'Horario',
+  r86f29390b0f4408daba91131a623ab5f: 'N° Orden', rd054f95efd6a4c1ebaf9ad0ba4829c19: 'Cliente', r34bcd590e7884121b1cd778347072c3a: 'Tipo de Carga',
+  r143d1a2140bd4ee5a20d1e2bcbfe2d52: 'Mercancia', ra965ccea2ede4b3fab6c36d2af61481e: 'Tipo de Mercancia', rc61cf577ad3e43b58544ded7ac651514: 'Tipo de Bultos',
+  r91be6bbabef84f45a0144a34ff837d94: 'Peso Bruto', rffebb382455a4f3f8f0e7e30d29c32c1: 'Cantidad de Bultos', rbe08992c9f4b482eb09055159af55ec2: 'Medidas',
+  r775ee30f1fe9449b8609877ad2e47d1f: "Cont. 20'", ra3f473771fb84821a5b309d1e5d3697d: "Cont. 40'", rff576eb8cfeb481eb865c68c855ba8bd: 'Resguardo',
+  r9179417d6dd1420681a9f617203f9380: 'Estiba', r33f325a939074c2f9596508ce855c40e: 'Montacargas', raf8258f47e95454dabdc2310b5d3aa85: 'Term./Depo.Salida',
+  rda29b6555424495ab1799c1a4c62b2e8: 'Lugar de Entrega', rb2c5e4f38a074a5f89cb373538a84631: 'Local', r5a744e81b019418d883dbf6becd3cad4: 'Terminal Devolución/Retiro Cont. Vacío',
+  r5e2e706438c144a78f9f11592e7a43fb: 'Vencimiento Sobreestadia', r967754947c8a4b8bb32663900db55fc8: 'Vencimiento Almacenaje', rd764e87829314eb79e459f97d3e221b1: 'Observaciones',
+};
+const fechaForms = (v) => { // "12/11/2026 7:10:05 AM" (UTC) → Date
+  const m = String(v || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})\s*(AM|PM)?/i);
+  if (!m) { const d = new Date(v); return isNaN(d) ? '' : d; }
+  let h = +m[4] % 12; if (/pm/i.test(m[7] || '')) h += 12; else if (!m[7]) h = +m[4];
+  return new Date(Date.UTC(+m[3], m[1] - 1, +m[2], h, +m[5], +m[6]));
+};
+function filaDeRespuesta(nombre, r) {
+  const b = r?.body || r || {};
+  const f = { _nueva: true, Id: nombre.replace(/\.json$/i, ''), 'Hora de finalización': fechaForms(b.submitDate), 'Correo electrónico': b.responder || '', Nombre: b.responderName || '' };
+  for (const [q, h] of Object.entries(PREG)) f[h] = b[q] ?? '';
+  const docs = [], fotos = [];
+  for (const [k, v] of Object.entries(b)) { // preguntas de carga de archivos: JSON [{name, link}]
+    if (PREG[k] || typeof v !== 'string' || !v.trim().startsWith('[')) continue;
+    try { for (const x of JSON.parse(v) || []) (/\.(jpe?g|png|gif|heic|webp|bmp)$/i.test(x.name || '') ? fotos : docs).push(x); } catch { /* */ }
+  }
+  f.Documentos = docs.length ? JSON.stringify(docs) : ''; f.Fotos = fotos.length ? JSON.stringify(fotos) : '';
+  return f;
+}
+async function leerNuevas(idsForms) {
+  try { return (await G.leerCarpetaJSON('nuevas', idsForms)).map((x) => filaDeRespuesta(x.nombre, x.data)); } catch { return []; }
+}
+
 async function cargarReal() {
   const cfg = G.getCfg();
   const esp = await leerEspejo();
   state.fuente = esp ? { tipo: 'espejo', t: esp.t } : { tipo: 'excel', t: new Date() };
   const [forms, control, transp] = esp ? [esp.forms, esp.control, esp.transp]
     : await Promise.all([G.leerTabla(cfg.tablaForms), G.leerTabla(cfg.tablaControl), G.leerTabla(cfg.tablaTransp)]);
+  const idsForms = new Set(forms.map((f) => String(f[Object.keys(f).find((x) => norm(x) === 'id')] ?? '')));
+  forms.push(...(await leerNuevas(idsForms)).filter((f) => !idsForms.has(f.Id)));
   const ctrl = new Map(control.map((c) => [String(buscar(c, ['id respuesta'])), c]));
   state.transportistas = transp.map((t) => buscar(t, ['nombre'])).filter(Boolean);
   return forms.map((f) => {
@@ -130,7 +170,7 @@ async function cargarReal() {
     for (const k of ['fechaSol', 'fechaServ', 'vSobre', 'vAlm']) s[k] = excelFecha(s[k]);
     s.fechaSol = excelFecha(buscar(f, ['hora de finalizacion'])) || s.fechaSol; // momento real del envío del Forms
     s.documentos = archivos(s.documentos); s.fotos = archivos(s.fotos);
-    s.estado = ctrl.has(id) ? String(buscar(c, ['estado']) || 'POR REVISAR').toUpperCase() : 'SIN REGISTRO';
+    s.estado = ctrl.has(id) ? String(buscar(c, ['estado']) || 'POR REVISAR').toUpperCase() : f._nueva ? 'POR REVISAR' : 'SIN REGISTRO';
     s.decididoPor = buscar(c, ['decidido por']); s.fechaDecision = excelFecha(buscar(c, ['fecha decision']));
     s.motivo = buscar(c, ['motivo']);
     s.transportistas = String(buscar(c, ['transportista']) || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);

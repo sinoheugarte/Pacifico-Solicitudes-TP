@@ -166,6 +166,22 @@ async function drive() {
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 const rutaItem = async (nombre) => `drives/${await drive()}/root:/${enc(`${getCfg().carpeta}/${nombre}`)}`;
 
+/** Lee los JSON de una subcarpeta (p. ej. "nuevas"), omitiendo los nombres indicados. Carpeta inexistente → []. */
+export async function leerCarpetaJSON(sub, omitir = new Set()) {
+  const r = await g(`${await rutaItem(sub)}:/children?$top=999&$select=name,id,@microsoft.graph.downloadUrl`, { raw: true });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error(`No se pudo leer la carpeta ${sub} (${r.status})`);
+  const items = ((await r.json()).value || []).filter((x) => /\.json$/i.test(x.name) && !omitir.has(x.name.replace(/\.json$/i, '')));
+  const out = await Promise.all(items.map(async (x) => {
+    try {
+      const u = x['@microsoft.graph.downloadUrl'];
+      const d = u ? await fetch(u, { cache: 'no-store' }) : await g(`drives/${await drive()}/items/${x.id}/content`, { raw: true });
+      return d.ok ? { nombre: x.name, data: JSON.parse(await d.text()) } : null;
+    } catch { return null; }
+  }));
+  return out.filter(Boolean);
+}
+
 /** Lee un JSON. Devuelve { data, etag } o { data: null, etag: null } si no existe. */
 export async function leerJSON(nombre) {
   const ruta = await rutaItem(nombre);
