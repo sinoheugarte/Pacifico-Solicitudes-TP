@@ -96,9 +96,29 @@ const archivos = (v) => {
   });
 };
 
+/* Espejo del Excel: el flujo "Espejo Excel" lee las tablas con el conector de Excel (ve lo último, aunque el archivo
+   aún no esté guardado en SharePoint) y las escribe cada pocos minutos en datos.json. Si no existe o está viejo,
+   se lee el Excel directamente. */
+const ESPEJO = 'datos.json';
+const ESPEJO_MAX_MIN = 20;
+const valorEspejo = (v) => (typeof v === 'string' && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v.trim()) ? Number(v) : v ?? '');
+const filasEspejo = (arr) => (Array.isArray(arr) ? arr : []).map((f) => Object.fromEntries(Object.entries(f)
+  .filter(([k]) => !k.startsWith('@odata') && k !== 'ItemInternalId').map(([k, v]) => [k.trim(), valorEspejo(v)])));
+async function leerEspejo() {
+  try {
+    const { data } = await G.leerJSON(ESPEJO);
+    const t = Date.parse(data?.actualizado || '');
+    if (!data?.forms?.length || !(Date.now() - t < ESPEJO_MAX_MIN * 6e4)) return null;
+    return { forms: filasEspejo(data.forms), control: filasEspejo(data.control), transp: filasEspejo(data.transp), t: new Date(t) };
+  } catch { return null; }
+}
+
 async function cargarReal() {
   const cfg = G.getCfg();
-  const [forms, control, transp] = await Promise.all([G.leerTabla(cfg.tablaForms), G.leerTabla(cfg.tablaControl), G.leerTabla(cfg.tablaTransp)]);
+  const esp = await leerEspejo();
+  state.fuente = esp ? { tipo: 'espejo', t: esp.t } : { tipo: 'excel', t: new Date() };
+  const [forms, control, transp] = esp ? [esp.forms, esp.control, esp.transp]
+    : await Promise.all([G.leerTabla(cfg.tablaForms), G.leerTabla(cfg.tablaControl), G.leerTabla(cfg.tablaTransp)]);
   const ctrl = new Map(control.map((c) => [String(buscar(c, ['id respuesta'])), c]));
   state.transportistas = transp.map((t) => buscar(t, ['nombre'])).filter(Boolean);
   return forms.map((f) => {
