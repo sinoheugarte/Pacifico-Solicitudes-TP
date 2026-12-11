@@ -12,7 +12,7 @@ const DEFAULTS = {
   tablaControl: 'Control',
   tablaTransp: 'Transportistas',
   lista: 'Acciones',
-  acciones: '', // 'si' cuando los flujos puente de Power Automate estén listos
+  acciones: 'si', // flujos puente activos: Puente Acciones → Procesar decisión / Procesar Asignacion
 };
 const SCOPES = ['https://graph.microsoft.com/User.Read', 'https://graph.microsoft.com/Files.ReadWrite', 'https://graph.microsoft.com/Sites.ReadWrite.All'];
 const CFG_KEY = 'pst_cfg';
