@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Solicitudes TP</string>
+    <string name="title_activity_main">Solicitudes TP</string>
+    <string name="package_name">pe.pacificodespachos.solicitudestp</string>
+    <string name="custom_url_scheme">pe.pacificodespachos.solicitudestp</string>
+</resources>

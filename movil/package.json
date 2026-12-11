@@ -1,0 +1,22 @@
+{
+  "name": "solicitudes-tp-movil",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App nativa (Android / iOS) de Solicitudes de Transporte — empaqueta con Capacitor la versión publicada en GitHub Pages.",
+  "scripts": {
+    "sync": "cap sync",
+    "android": "cap open android",
+    "ios": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/ios": "^8.6.2",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2"
+  }
+}

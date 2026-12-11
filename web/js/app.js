@@ -1,0 +1,80 @@
+// Arranque, inicio de sesión, navegación y marco de la aplicación.
+import { state, esc, $, $$, toast, destruirGraficos, AUTORIZADOS } from './core.js?v=__V__';
+import * as G from './graph.js?v=__V__';
+import { cargar } from './datos.js?v=__V__';
+import { mostrarIntro } from './intro.js?v=__V__';
+import * as V from './views.js?v=__V__';
+
+const RUTAS = { bandeja: V.bandeja, solicitud: V.detalle, asignar: V.asignarVista, dashboard: V.dashboard, reportes: V.reportes, ajustes: V.ajustes };
+const MENU = [['bandeja', '📥', 'Bandeja'], ['dashboard', '📊', 'Dashboard'], ['reportes', '📑', 'Reportes'], ['ajustes', '⚙️', 'Ajustes']];
+const root = () => $('#app');
+
+function marco() {
+  root().innerHTML = `
+    <aside class="lateral"><div class="marca"><img src="img/logo.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div></div>
+      <nav>${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>
+      <div class="usuario"><span class="av">${esc((state.user?.nombre || 'D')[0])}</span><div><b>${esc(state.user?.nombre || 'Demostración')}</b><small>${esc(state.user?.email || 'Datos de ejemplo')}</small></div></div></aside>
+    <header class="superior"><img src="img/logo.png" alt=""><b>Solicitudes TP</b><button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
+    <main id="vista"></main>
+    <nav class="inferior">${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
+  $('[data-recargar]').onclick = async () => { await recargar(); navegar(); };
+}
+
+function navegar() {
+  const [ruta, qs] = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?');
+  const fn = RUTAS[ruta] || V.bandeja;
+  destruirGraficos();
+  $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === (ruta === 'solicitud' || ruta === 'asignar' ? 'bandeja' : ruta)));
+  const v = $('#vista'); v.classList.remove('entra'); void v.offsetWidth; v.classList.add('entra');
+  try { fn(new URLSearchParams(qs || '')); } catch (e) { console.error(e); v.innerHTML = `<div class="vacio">Ocurrió un error: ${esc(e.message)}</div>`; }
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+async function recargar() {
+  try { await cargar(); toast(state.demo ? 'Datos de demostración cargados' : 'Datos actualizados'); }
+  catch (e) { toast(`No se pudieron leer los datos: ${e.message}`, true); }
+}
+
+function pantallaLogin(err = '') {
+  root().innerHTML = `<div class="login"><div class="login-c">
+    <img src="img/logo.png" alt=""><h1>Solicitudes de Transporte</h1><p>Aprobación de solicitudes y selección de transportistas</p>
+    <button class="btn grande ms" data-login><svg viewBox="0 0 23 23" width="18" height="18"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>Ingresar con Microsoft 365</button>
+    <button class="btn sec grande" data-demo>▶ Ver demostración</button>
+    ${err ? `<p class="err">${esc(err)}</p>` : ''}<small>Pacífico Transportation S.A.C. · Pacífico Despachos S.A.C.</small></div></div>`;
+  $('[data-login]').onclick = async (e) => { e.target.disabled = true; try { await G.login(); await entrar(false); } catch (er) { pantallaLogin(er.message); } };
+  $('[data-demo]').onclick = () => entrar(true);
+}
+
+async function entrar(demo) {
+  state.demo = demo;
+  localStorage.setItem('pst_modo', demo ? 'demo' : 'real');
+  if (!demo) {
+    const yo = await G.yo();
+    const aut = AUTORIZADOS.find((a) => a.email === yo.email);
+    state.user = { ...yo, rol: aut ? 'autorizado' : 'lector' };
+  } else state.user = { nombre: 'Usuario demostración', email: '', rol: 'autorizado' };
+  marco();
+  $('#vista').innerHTML = '<div class="cargando-v"><i></i><span>Cargando solicitudes…</span></div>';
+  await recargar();
+  navegar();
+}
+
+window.addEventListener('hashchange', navegar);
+window.addEventListener('ver-intro', () => mostrarIntro({ forzar: true }));
+window.addEventListener('cambiar-modo', async () => {
+  if (state.demo) { if (!G.haySesion()) { try { await G.login(); } catch (e) { toast(e.message, true); return; } } await entrar(false); }
+  else await entrar(true);
+});
+
+async function inicio() {
+  if (G.esRetornoLogin()) { root().innerHTML = '<div class="login"><div class="login-c">Completando inicio de sesión…</div></div>'; return; }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  let redir = false;
+  try { redir = await G.completarRedireccion(); } catch (e) { pantallaLogin(e.message); return; }
+  await mostrarIntro();
+  const modo = localStorage.getItem('pst_modo');
+  if (redir || (G.haySesion() && modo !== 'demo')) { try { await entrar(false); return; } catch (e) { pantallaLogin(e.message); return; } }
+  if (modo === 'demo') { await entrar(true); return; }
+  pantallaLogin();
+}
+inicio();

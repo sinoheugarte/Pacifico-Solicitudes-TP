@@ -1,0 +1,147 @@
+// Capa de datos: solicitudes (26 campos del Forms + estado de Control), transportistas y acciones.
+// En modo demostración genera datos de ejemplo; en modo real lee el Excel del sitio y registra
+// cada decisión o asignación en la lista "Acciones" de SharePoint (Power Automate hace el resto).
+import { state, AUTORIZADOS, isoDia } from './core.js?v=__V__';
+import * as G from './graph.js?v=__V__';
+
+export const CAMPOS = [
+  // [clave, etiqueta, sección]
+  ['fechaSol', 'Fecha de solicitud', 'GENERAL'], ['fechaServ', 'Fecha de servicio', 'GENERAL'], ['horario', 'Horario', 'GENERAL'],
+  ['orden', 'N° Orden', 'GENERAL'], ['cliente', 'Cliente', 'GENERAL'], ['tipoCarga', 'Tipo de carga', 'GENERAL'],
+  ['mercancia', 'Mercancía', 'CARGA'], ['tipoMerc', 'Tipo de mercancía', 'CARGA'], ['tipoBultos', 'Tipo de bultos', 'CARGA'],
+  ['peso', 'Peso bruto', 'CARGA'], ['cantBultos', 'Cantidad de bultos', 'CARGA'], ['medidas', 'Medidas', 'CARGA'],
+  ['c20', "Cont. 20'", 'CARGA'], ['c40', "Cont. 40'", 'CARGA'],
+  ['resguardo', 'Resguardo', 'SERVICIOS ADICIONALES'], ['estiba', 'Estiba', 'SERVICIOS ADICIONALES'], ['montacargas', 'Montacargas', 'SERVICIOS ADICIONALES'],
+  ['salida', 'Term./Depó. salida', 'RUTA'], ['entrega', 'Lugar de entrega', 'RUTA'], ['local', 'Local', 'RUTA'], ['devolucion', 'Devolución / retiro cont. vacío', 'RUTA'],
+  ['vSobre', 'Vencimiento sobreestadía', 'FECHAS DE VENCIMIENTO'], ['vAlm', 'Vencimiento almacenaje', 'FECHAS DE VENCIMIENTO'],
+  ['obs', 'Observaciones', 'OTROS'], ['documentos', 'Documentos', 'OTROS'], ['fotos', 'Fotos', 'OTROS'],
+];
+
+/* --------------------------- datos de ejemplo --------------------------- */
+const TRANSP = ['CISA FREIGHT', 'TRANSBASSO', 'TRANSADUANAS', 'EMERSON', 'LINCARSA', 'JANO CARGO', 'JCH', 'RAMPAL', 'BRUNNEN', 'TCOMEX'];
+const CLIENTES = ['QUIMPAC', 'EMUSA', 'PAPELERA NACIONAL', 'INMUNOCHEM', 'DISTRIBUIDORA JARDENS', 'ALICORP', 'SUPLACORP', 'PAMOLSA'];
+const MERC = ['LLDPE SHELL 18F1B2', 'PAPEL KRAFT', 'REACTIVOS', 'RESINAS PLÁSTICAS', 'SODA CÁUSTICA', 'POLIPROPILENO', 'INSUMOS QUÍMICOS'];
+const SALIDAS = ['APM Callao', 'DPW Callao', 'Neptunia', 'DHL EXPRESS', 'Ransa', 'Alconsa'];
+const SOLIC = ['cleon@pacificodespachos.com.pe', 'jperez@pacificodespachos.com.pe', 'mmercado@pacificodespachos.com.pe', 'rsalas@pacificodespachos.com.pe'];
+
+function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function generarDemo() {
+  const r = rnd(20261210);
+  const pick = (a) => a[Math.floor(r() * a.length)];
+  const hoy = new Date(); hoy.setMinutes(0, 0, 0);
+  const lista = [];
+  for (let i = 0; i < 96; i++) {
+    const diasAtras = Math.floor((i / 96) * 75 + r() * 2);
+    const sol = new Date(hoy.getTime() - diasAtras * 864e5 - Math.floor(r() * 10) * 36e5);
+    const serv = new Date(sol.getTime() + (1 + Math.floor(r() * 3)) * 864e5);
+    const cont = r() < 0.62;
+    const reciente = i < 14;
+    let estado = reciente ? (i < 6 ? 'POR REVISAR' : i < 10 ? 'APROBADA' : 'ENVIADO') : r() < 0.08 ? 'RECHAZADA' : r() < 0.04 ? 'APROBADA' : 'ENVIADO';
+    const aut = pick(AUTORIZADOS);
+    const fDec = estado === 'POR REVISAR' ? null : new Date(sol.getTime() + (0.15 + r() * 3.5) * 36e5);
+    const nT = estado === 'ENVIADO' ? (r() < 0.75 ? 1 : 2) : 0;
+    const ts = [];
+    while (ts.length < nT) { const t = pick(TRANSP); if (!ts.includes(t)) ts.push(t); }
+    const fEnv = estado === 'ENVIADO' ? new Date(fDec.getTime() + (0.1 + r() * 2.5) * 36e5) : null;
+    const orden = String(9990 - i * 7 + Math.floor(r() * 5));
+    const cliente = pick(CLIENTES);
+    lista.push({
+      id: String(2000 - i), fechaSol: sol, fechaServ: serv, horario: `${String(6 + Math.floor(r() * 12)).padStart(2, '0')}:00`,
+      orden, cliente, tipoCarga: cont ? 'Contenerizada' : 'Carga Suelta', mercancia: pick(MERC), tipoMerc: 'Carga General',
+      tipoBultos: cont ? 'Bultos' : pick(['Rollos', 'Pallets', 'Cajas']), peso: Math.round(2000 + r() * 28000), cantBultos: Math.round(1 + r() * 990),
+      medidas: cont ? '-' : '40X40X40', c20: cont && r() < 0.4 ? 1 + Math.floor(r() * 2) : '-', c40: cont ? 1 + Math.floor(r() * 2) : '-',
+      resguardo: r() < 0.3 ? 'Combo 2' : '-', estiba: r() < 0.2 ? 'Sí' : '-', montacargas: r() < 0.2 ? 'Sí' : '-',
+      salida: pick(SALIDAS), entrega: cliente, local: pick(['CDL', 'Lurín', 'Ate', 'Callao', 'Villa El Salvador']), devolucion: cont ? pick(['APM INLAND S.', 'DPW LOGISTICS (NEPTUNIA)', 'DPW Callao']) : '-',
+      vSobre: cont ? new Date(serv.getTime() + 4 * 864e5) : null, vAlm: cont ? new Date(serv.getTime() + 864e5) : null,
+      obs: r() < 0.3 ? 'Coordinar ingreso con vigilancia del almacén.' : '-',
+      documentos: [{ nombre: `J_${orden}.pdf`, link: '#' }, ...(r() < 0.5 ? [{ nombre: `${orden}-MEMO-DEVOLUCION.pdf`, link: '#' }] : [])],
+      fotos: r() < 0.3 ? [{ nombre: `Foto_${orden}.jpg`, link: '#' }] : [],
+      solicitante: pick(SOLIC), estado,
+      decididoPor: fDec ? aut.nombre : '', fechaDecision: fDec, motivo: estado === 'RECHAZADA' ? 'Faltan documentos de la carga.' : '',
+      transportistas: ts, fechaEnvio: fEnv, asignadoPor: fEnv ? pick(AUTORIZADOS).nombre : '',
+    });
+  }
+  return lista;
+}
+
+/* ------------------------------ modo real ------------------------------ */
+const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const CLAVES = {
+  fechaSol: ['fecha de solicitud'], fechaServ: ['fecha de servicio'], horario: ['horario', 'hora'], orden: ['n orden', 'orden'], cliente: ['cliente'],
+  tipoCarga: ['tipo de carga'], mercancia: ['mercancia'], tipoMerc: ['tipo de mercancia'], tipoBultos: ['tipo de bultos'], peso: ['peso'],
+  cantBultos: ['cantidad de bultos'], medidas: ['medidas'], c20: ['cont 20', ' 20'], c40: ['cont 40', ' 40'], resguardo: ['resguardo'], estiba: ['estiba'],
+  montacargas: ['montacargas'], salida: ['salida'], entrega: ['lugar de entrega', 'entrega'], local: ['local'], devolucion: ['devolucion'],
+  vSobre: ['sobreestadia'], vAlm: ['almacenaje'], obs: ['observaciones'], documentos: ['documentos'], fotos: ['fotos'], solicitante: ['correo electronico', 'responder', 'email'],
+};
+function buscar(fila, claves) {
+  const hs = Object.keys(fila);
+  for (const c of claves) { const h = hs.find((x) => norm(x).includes(c)); if (h) return fila[h]; }
+  return '';
+}
+const excelFecha = (v) => (typeof v === 'number' ? new Date(Math.round((v - 25569) * 864e5) + new Date().getTimezoneOffset() * 6e4) : v ? new Date(v) : null);
+const archivos = (v) => { try { return (JSON.parse(v) || []).map((x) => ({ nombre: x.name, link: x.link })); } catch { return []; } };
+
+async function cargarReal() {
+  const cfg = G.getCfg();
+  const [forms, control, transp] = await Promise.all([G.leerTabla(cfg.tablaForms), G.leerTabla(cfg.tablaControl), G.leerTabla(cfg.tablaTransp)]);
+  const ctrl = new Map(control.map((c) => [String(buscar(c, ['id respuesta'])), c]));
+  state.transportistas = transp.map((t) => buscar(t, ['nombre'])).filter(Boolean);
+  return forms.map((f) => {
+    const hId = Object.keys(f).find((x) => norm(x) === 'id');
+    const id = String(hId ? f[hId] : '');
+    const c = ctrl.get(id) || {};
+    const s = { id };
+    for (const [k, cl] of Object.entries(CLAVES)) s[k] = buscar(f, cl);
+    for (const k of ['fechaSol', 'fechaServ', 'vSobre', 'vAlm']) s[k] = excelFecha(s[k]);
+    s.documentos = archivos(s.documentos); s.fotos = archivos(s.fotos);
+    s.estado = String(buscar(c, ['estado']) || 'POR REVISAR').toUpperCase();
+    s.decididoPor = buscar(c, ['decidido por']); s.fechaDecision = excelFecha(buscar(c, ['fecha decision']));
+    s.motivo = buscar(c, ['motivo']);
+    s.transportistas = String(buscar(c, ['transportista']) || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+    s.fechaEnvio = excelFecha(buscar(c, ['fecha envio'])); s.asignadoPor = buscar(c, ['asignado por']);
+    return s;
+  }).sort((a, b) => (b.fechaSol || 0) - (a.fechaSol || 0));
+}
+
+export async function cargar() {
+  if (state.demo) { state.solicitudes = generarDemo(); state.transportistas = TRANSP; }
+  else state.solicitudes = await cargarReal();
+  state.cargado = new Date();
+}
+
+/* ------------------------------ acciones ------------------------------ */
+export async function decidir(s, decision, motivo) {
+  if (!state.demo) await G.crearAccion({ Title: s.id, Tipo: 'DECISION', Decision: decision, Motivo: motivo || '', Estado: 'PENDIENTE' });
+  s.estado = decision === 'aprobar' ? 'APROBADA' : 'RECHAZADA';
+  s.decididoPor = state.user?.nombre || 'Usuario'; s.fechaDecision = new Date(); s.motivo = motivo || '';
+}
+export async function asignar(s, items) {
+  if (!state.demo) await G.crearAccion({ Title: s.id, Tipo: 'ASIGNACION', Items: JSON.stringify(items.map((x) => ({ n: x.nombre, t: '1', i: x.instrucciones || '' }))), Estado: 'PENDIENTE' });
+  s.estado = 'ENVIADO'; s.transportistas = items.map((x) => x.nombre); s.fechaEnvio = new Date(); s.asignadoPor = state.user?.nombre || 'Usuario';
+}
+
+/* ------------------------------ indicadores ------------------------------ */
+const hDif = (a, b) => (a && b ? (b - a) / 36e5 : null);
+const prom = (l) => (l.length ? l.reduce((x, y) => x + y, 0) / l.length : null);
+export function metricas(lista) {
+  const total = lista.length;
+  const by = (f) => lista.reduce((m, s) => { const k = f(s); if (k !== null && k !== undefined && k !== '') m[k] = (m[k] || 0) + 1; return m; }, {});
+  const decididas = lista.filter((s) => s.fechaDecision);
+  const enviadas = lista.filter((s) => s.fechaEnvio);
+  const porTransp = {};
+  enviadas.forEach((s) => s.transportistas.forEach((t) => { porTransp[t] = (porTransp[t] || 0) + 1; }));
+  const porDia = {};
+  lista.forEach((s) => { if (s.fechaSol) { const d = isoDia(s.fechaSol); porDia[d] = (porDia[d] || 0) + 1; } });
+  return {
+    total,
+    pendientes: lista.filter((s) => s.estado === 'POR REVISAR').length,
+    porAsignar: lista.filter((s) => s.estado === 'APROBADA').length,
+    enviadas: enviadas.length,
+    rechazadas: lista.filter((s) => s.estado === 'RECHAZADA').length,
+    tasaAprob: decididas.length ? decididas.filter((s) => s.estado !== 'RECHAZADA').length / decididas.length : null,
+    tAprob: prom(decididas.map((s) => hDif(s.fechaSol, s.fechaDecision)).filter((x) => x !== null)),
+    tAsig: prom(enviadas.map((s) => hDif(s.fechaDecision, s.fechaEnvio)).filter((x) => x !== null)),
+    porEstado: by((s) => s.estado), porCliente: by((s) => s.cliente), porCarga: by((s) => s.tipoCarga),
+    porDecisor: by((s) => s.decididoPor), porTransp, porDia,
+  };
+}

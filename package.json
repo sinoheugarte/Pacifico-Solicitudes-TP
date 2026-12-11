@@ -1,0 +1,12 @@
+{
+  "name": "pacifico-solicitudes-tp",
+  "version": "0.1.0",
+  "description": "Aprobación de solicitudes y selección de transportistas (GitHub Pages + Microsoft 365 / SharePoint)",
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes http-server@14.1.1 web -p 8080 -c-1",
+    "test": "node --test"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
