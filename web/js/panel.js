@@ -67,6 +67,9 @@ export function panel() {
   const celda = {}; enRango.forEach((o) => { const k = `${isoDia(o.fecha)}|${o.hora}`; (celda[k] = celda[k] || []).push(o); });
   const porDia = Object.fromEntries(claves.map((k) => [k, enRango.filter((o) => isoDia(o.fecha) === k).length]));
   const clientes = [...new Set(enRango.map((o) => o.cliente))].sort();
+  const totDia = (k) => { const l = enRango.filter((o) => isoDia(o.fecha) === k);
+    return { ord: l.length, c20: l.reduce((x, o) => x + (o.tipo === 'CT' ? o.c20 : 0), 0), c40: l.reduce((x, o) => x + (o.tipo === 'CT' ? o.c40 : 0), 0), cs: l.filter((o) => o.tipo === 'CS').length }; };
+  const totR = claves.reduce((t, k) => { const d = totDia(k); return { ord: t.ord + d.ord, c20: t.c20 + d.c20, c40: t.c40 + d.c40, cs: t.cs + d.cs }; }, { ord: 0, c20: 0, c40: 0, cs: 0 });
   // proyección (desde hoy, próximos 14 días, sin importar el rango visible)
   const prox = Array.from({ length: 14 }, (_, i) => isoDia(new Date(hoy.getTime() + i * 864e5)));
   const cuenta = (k) => todas.filter((o) => isoDia(o.fecha) === k).length;
@@ -87,7 +90,7 @@ export function panel() {
       <div class="seg">${[3, 7, 14, 30].map((n) => `<button class="${n === ndias ? 'on' : ''}" data-n="${n}">${n} d</button>`).join('')}</div>
       <label class="rng">Desde<input class="inp" type="date" id="pDe" value="${claves[0]}"></label>
       <label class="rng">Hasta<input class="inp" type="date" id="pA" value="${claves[claves.length - 1]}"></label>
-      <span class="pnl-rango"><b>${enRango.length}</b> órdenes</span>
+      <span class="pnl-rango"><b>${totR.ord}</b> órdenes · <b>${totR.c20 + totR.c40}</b> cont. (${totR.c20}×20' · ${totR.c40}×40') · <b>${totR.cs}</b> CS</span>
       <span class="sep"></span>
       ${puede ? '<button class="btn" data-nueva>＋ Programar orden</button>' : ''}<button class="btn sec" data-exp>⇪ Exportar</button>
     </div>
@@ -98,7 +101,8 @@ export function panel() {
       <tbody>${horas.length ? horas.map((h) => `<tr><th class="h">${esc(h)}</th>${claves.map((k, i) => {
         const l = celda[`${k}|${h}`] || []; return `<td class="${k === isoDia(hoy) ? 'hoy' : dias[i] < hoy ? 'pas' : ''}" data-f="${k}" data-h="${esc(h)}">${l.map(chip).join('')}</td>`; }).join('')}</tr>`).join('')
         : `<tr><td colspan="${ndias + 1}" class="vacio-c">No hay órdenes programadas en estas fechas.${puede ? ' Usa <b>＋ Programar orden</b> para agregar una.' : ''}</td></tr>`}</tbody>
-      <tfoot><tr><th class="h">Total</th>${claves.map((k) => `<th>${porDia[k]}</th>`).join('')}</tr></tfoot>
+      <tfoot><tr><th class="h tot"><span>Órdenes</span><span>Contenedores</span><span>Carga suelta</span></th>${claves.map((k) => { const t = totDia(k);
+        return `<th class="tot"><span><b>${t.ord}</b></span><span><b>${t.c20 + t.c40}</b>${t.c20 + t.c40 ? `<small>${[t.c20 ? `${t.c20}×20'` : '', t.c40 ? `${t.c40}×40'` : ''].filter(Boolean).join(' · ')}</small>` : ''}</span><span><b>${t.cs}</b></span></th>`; }).join('')}</tr></tfoot>
     </table></div>
     <div class="g pnl-proy"><h3>Proyección · órdenes de los próximos 14 días</h3><div class="gc"><canvas id="gProy" data-titulo="Proyección de órdenes (14 días)"></canvas></div></div>`;
 
@@ -126,7 +130,7 @@ export function panel() {
     options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
   $('[data-exp]').onclick = () => X.menu({
     titulo: 'Panel de programación de órdenes', subtitulo: `${fecha(dias[0])} – ${fecha(dias[dias.length - 1])}`,
-    kpis: [['Órdenes en el rango', enRango.length], ['Hoy', cuenta(prox[0])], ['Próximos 7 días', sem], ['Clientes', clientes.length]],
+    kpis: [['Órdenes en el rango', totR.ord], ['Contenedores', `${totR.c20 + totR.c40} (${totR.c20}×20' · ${totR.c40}×40')`], ['Carga suelta', totR.cs], ['Hoy', cuenta(prox[0])], ['Próximos 7 días', sem], ['Clientes', clientes.length]],
     graficos: [$('#gProy')],
     tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', "Cont. 20'", "Cont. 40'", 'Transportista', 'Origen', 'Estado'],
       filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.c20 || '', o.c40 || '', o.transp || '', o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada']) },
