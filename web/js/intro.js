@@ -190,17 +190,19 @@ function escena(cv) {
     const hz = x.createLinearGradient(X(0), 0, X(420), 0); hz.addColorStop(0, 'rgba(254,249,195,.55)'); hz.addColorStop(1, 'rgba(254,249,195,0)');
     x.fillStyle = hz; x.beginPath(); x.moveTo(X(-4), Y(62)); x.lineTo(X(420), Y(110)); x.lineTo(X(420), Y(-8)); x.lineTo(X(-4), Y(50)); x.fill();
     // sombra
-    x.fillStyle = 'rgba(0,0,0,.45)'; x.beginPath(); x.ellipse(X(-240), gy + 4 * u, 270 * u, 10 * u, 0, 0, 7); x.fill();
+    x.fillStyle = 'rgba(0,0,0,.45)'; x.beginPath(); x.ellipse(X(-285), gy + 4 * u, 300 * u, 10 * u, 0, 0, 7); x.fill();
     // contenedor (semirremolque)
     const cg = x.createLinearGradient(0, Y(168), 0, Y(42)); cg.addColorStop(0, '#1d4ed8'); cg.addColorStop(1, '#1e3a8a');
-    x.fillStyle = cg; x.fillRect(X(-482), Y(168), 360 * u, 126 * u);
+    x.fillStyle = cg; x.fillRect(X(-560), Y(172), 438 * u, 126 * u);
     x.strokeStyle = 'rgba(255,255,255,.12)'; x.lineWidth = 2 * u;
-    for (let i = 1; i < 24; i++) { x.beginPath(); x.moveTo(X(-482 + i * 15), Y(166)); x.lineTo(X(-482 + i * 15), Y(44)); x.stroke(); }
+    for (let i = 1; i < 29; i++) { x.beginPath(); x.moveTo(X(-560 + i * 15), Y(170)); x.lineTo(X(-560 + i * 15), Y(48)); x.stroke(); }
     x.fillStyle = '#e0f2fe'; x.font = `800 ${22 * u}px Inter,sans-serif`; x.textAlign = 'center';
-    x.fillText('PACÍFICO', X(-302), Y(112)); x.font = `600 ${12 * u}px Inter,sans-serif`; x.fillText('TRANSPORTATION S.A.C.', X(-302), Y(92));
+    x.fillText('PACÍFICO', X(-341), Y(116)); x.font = `600 ${12 * u}px Inter,sans-serif`; x.fillText('TRANSPORTATION S.A.C.', X(-341), Y(96));
     // chasis
-    x.fillStyle = '#0f172a'; x.fillRect(X(-490), Y(42), 480 * u, 12 * u);
-    x.fillStyle = '#334155'; x.fillRect(X(-470), Y(30), 30 * u, 6 * u);
+    x.fillStyle = '#0f172a'; x.fillRect(X(-566), Y(46), 556 * u, 12 * u);
+    x.fillStyle = '#334155'; x.fillRect(X(-300), Y(46), 10 * u, 28 * u); x.fillRect(X(-280), Y(46), 10 * u, 28 * u); // patas de apoyo
+    x.fillStyle = '#94a3b8'; x.fillRect(X(-108), Y(58), 40 * u, 18 * u); // tanque de combustible
+    x.fillStyle = '#111827'; [-186, -560].forEach((m) => x.fillRect(X(m), Y(42), 8 * u, 30 * u)); // guardafangos
     // tracto (cabina) mirando a la derecha
     const tg = x.createLinearGradient(0, Y(150), 0, Y(30)); tg.addColorStop(0, '#f8fafc'); tg.addColorStop(1, '#cbd5e1');
     x.fillStyle = tg; x.beginPath(); x.moveTo(X(-112), Y(34)); x.lineTo(X(-112), Y(150)); x.lineTo(X(-50), Y(150)); x.lineTo(X(-14), Y(98)); x.lineTo(X(-4), Y(96)); x.lineTo(X(-2), Y(34)); x.closePath(); x.fill();
@@ -212,10 +214,11 @@ function escena(cv) {
     x.fillStyle = '#64748b'; x.fillRect(X(-122), Y(176), 8 * u, 60 * u); // tubo de escape
     // faro y luz trasera
     x.fillStyle = '#fef9c3'; x.shadowColor = '#fef08a'; x.shadowBlur = 25 * u; x.fillRect(X(-8), Y(60), 7 * u, 10 * u); x.shadowBlur = 0;
-    x.fillStyle = '#ef4444'; x.shadowColor = '#ef4444'; x.shadowBlur = 14 * u; x.fillRect(X(-486), Y(60), 5 * u, 12 * u); x.shadowBlur = 0;
+    x.fillStyle = '#ef4444'; x.shadowColor = '#ef4444'; x.shadowBlur = 14 * u; x.fillRect(X(-564), Y(64), 5 * u, 12 * u); x.shadowBlur = 0;
     // ruedas que giran según la distancia recorrida
     const giro = dist / (24 * u);
-    [-34, -88, -300, -342, -432].forEach((wx) => {
+    // tracto: eje direccional + tándem de tracción · plataforma: tridem
+    [-40, -152, -204, -428, -480, -532].forEach((wx) => {
       const cx = X(wx), cy = Y(24);
       x.fillStyle = '#0b0f19'; x.beginPath(); x.arc(cx, cy, 24 * u, 0, 7); x.fill();
       x.fillStyle = '#94a3b8'; x.beginPath(); x.arc(cx, cy, 11 * u, 0, 7); x.fill();
