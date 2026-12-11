@@ -180,29 +180,127 @@ function escena(cv) {
     x.globalAlpha = 1 - k; x.strokeStyle = color; x.lineWidth = 6 * dpr * (1 - k);
     x.beginPath(); x.arc(w / 2, h / 2, ease(k) * Math.max(w, h) * 0.6, 0, 7); x.stroke(); x.globalAlpha = 1;
   }
+  // Escena 4: vista lateral realista. El camión (tracto + contenedor) sale del almacén, recorre la avenida
+  // de noche hacia el amanecer y se detiene en la garita del puerto. Cámara que lo sigue, capas con paralaje,
+  // ruedas que giran, faros que alumbran hacia adelante y humo del escape.
+  const humo = [];
+  function camion(px, gy, u, dist, el) {
+    const Y = (v) => gy - v * u, X = (v) => px + v * u;
+    // haz de luz de los faros hacia adelante (derecha)
+    const hz = x.createLinearGradient(X(0), 0, X(420), 0); hz.addColorStop(0, 'rgba(254,249,195,.55)'); hz.addColorStop(1, 'rgba(254,249,195,0)');
+    x.fillStyle = hz; x.beginPath(); x.moveTo(X(-4), Y(62)); x.lineTo(X(420), Y(110)); x.lineTo(X(420), Y(-8)); x.lineTo(X(-4), Y(50)); x.fill();
+    // sombra
+    x.fillStyle = 'rgba(0,0,0,.45)'; x.beginPath(); x.ellipse(X(-240), gy + 4 * u, 270 * u, 10 * u, 0, 0, 7); x.fill();
+    // contenedor (semirremolque)
+    const cg = x.createLinearGradient(0, Y(168), 0, Y(42)); cg.addColorStop(0, '#1d4ed8'); cg.addColorStop(1, '#1e3a8a');
+    x.fillStyle = cg; x.fillRect(X(-482), Y(168), 360 * u, 126 * u);
+    x.strokeStyle = 'rgba(255,255,255,.12)'; x.lineWidth = 2 * u;
+    for (let i = 1; i < 24; i++) { x.beginPath(); x.moveTo(X(-482 + i * 15), Y(166)); x.lineTo(X(-482 + i * 15), Y(44)); x.stroke(); }
+    x.fillStyle = '#e0f2fe'; x.font = `800 ${22 * u}px Inter,sans-serif`; x.textAlign = 'center';
+    x.fillText('PACÍFICO', X(-302), Y(112)); x.font = `600 ${12 * u}px Inter,sans-serif`; x.fillText('TRANSPORTATION S.A.C.', X(-302), Y(92));
+    // chasis
+    x.fillStyle = '#0f172a'; x.fillRect(X(-490), Y(42), 480 * u, 12 * u);
+    x.fillStyle = '#334155'; x.fillRect(X(-470), Y(30), 30 * u, 6 * u);
+    // tracto (cabina) mirando a la derecha
+    const tg = x.createLinearGradient(0, Y(150), 0, Y(30)); tg.addColorStop(0, '#f8fafc'); tg.addColorStop(1, '#cbd5e1');
+    x.fillStyle = tg; x.beginPath(); x.moveTo(X(-112), Y(34)); x.lineTo(X(-112), Y(150)); x.lineTo(X(-50), Y(150)); x.lineTo(X(-14), Y(98)); x.lineTo(X(-4), Y(96)); x.lineTo(X(-2), Y(34)); x.closePath(); x.fill();
+    x.fillStyle = '#0284c7'; x.fillRect(X(-112), Y(70), 110 * u, 10 * u);
+    x.fillStyle = '#0b1f4b'; x.beginPath(); x.moveTo(X(-90), Y(142)); x.lineTo(X(-54), Y(142)); x.lineTo(X(-24), Y(102)); x.lineTo(X(-90), Y(102)); x.closePath(); x.fill();
+    x.fillStyle = 'rgba(186,230,253,.25)'; x.beginPath(); x.moveTo(X(-86), Y(138)); x.lineTo(X(-66), Y(138)); x.lineTo(X(-84), Y(110)); x.closePath(); x.fill();
+    x.strokeStyle = '#94a3b8'; x.lineWidth = 2 * u; x.strokeRect(X(-100), Y(96), 2 * u, 46 * u);
+    x.fillStyle = '#475569'; for (let i = 0; i < 4; i++) x.fillRect(X(-10), Y(88 - i * 9), 8 * u, 5 * u);
+    x.fillStyle = '#64748b'; x.fillRect(X(-122), Y(176), 8 * u, 60 * u); // tubo de escape
+    // faro y luz trasera
+    x.fillStyle = '#fef9c3'; x.shadowColor = '#fef08a'; x.shadowBlur = 25 * u; x.fillRect(X(-8), Y(60), 7 * u, 10 * u); x.shadowBlur = 0;
+    x.fillStyle = '#ef4444'; x.shadowColor = '#ef4444'; x.shadowBlur = 14 * u; x.fillRect(X(-486), Y(60), 5 * u, 12 * u); x.shadowBlur = 0;
+    // ruedas que giran según la distancia recorrida
+    const giro = dist / (24 * u);
+    [-34, -88, -300, -342, -432].forEach((wx) => {
+      const cx = X(wx), cy = Y(24);
+      x.fillStyle = '#0b0f19'; x.beginPath(); x.arc(cx, cy, 24 * u, 0, 7); x.fill();
+      x.fillStyle = '#94a3b8'; x.beginPath(); x.arc(cx, cy, 11 * u, 0, 7); x.fill();
+      x.strokeStyle = '#475569'; x.lineWidth = 2.5 * u;
+      for (let r = 0; r < 5; r++) { const a = giro + r * 1.2566; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * 18 * u, cy + Math.sin(a) * 18 * u); x.stroke(); }
+    });
+    // humo del escape
+    if (Math.random() < 0.5) humo.push({ x: X(-118), y: Y(178), r: 4 * u, v: 1 });
+    for (let i = humo.length - 1; i >= 0; i--) { const p = humo[i]; p.x -= 1.8 * u; p.y -= 0.9 * u; p.r += 0.35 * u; p.v -= 0.012;
+      if (p.v <= 0) { humo.splice(i, 1); continue; } x.fillStyle = `rgba(148,163,184,${p.v * 0.25})`; x.beginPath(); x.arc(p.x, p.y, p.r, 0, 7); x.fill(); }
+  }
   function ruta(el) {
     if (el < T.ruta - 300 || el > T.dash + 300) return;
-    const k = (el - T.ruta) / (T.dash - T.ruta);
-    x.globalAlpha = Math.max(0, Math.min(1, (el - T.ruta + 300) / 600, (T.dash + 300 - el) / 600));
-    const hor = h * 0.62, bw = w / 30;
-    x.fillStyle = 'rgba(8,16,36,.96)';
-    for (let i = 0; i < 12; i++) { const bh = (40 + ((i * 53) % 100)) * dpr; x.fillRect(i * bw * 1.1, hor - bh, bw, bh); }
-    x.fillStyle = 'rgba(253,224,71,.6)';
-    for (let i = 0; i < 36; i++) x.fillRect(((i * 7) % 12) * bw * 1.1 + bw * 0.3, hor - ((i * 31) % 34 + 10) * dpr, 3 * dpr, 3 * dpr);
-    x.strokeStyle = 'rgba(20,36,70,1)'; x.lineWidth = 6 * dpr;
-    for (let i = 0; i < 3; i++) { const gx = w * (0.72 + i * 0.08); x.beginPath(); x.moveTo(gx, hor); x.lineTo(gx, hor - 160 * dpr); x.lineTo(gx - 70 * dpr, hor - 160 * dpr); x.moveTo(gx, hor - 160 * dpr); x.lineTo(gx + 30 * dpr, hor - 160 * dpr); x.stroke(); }
-    x.fillStyle = 'rgba(12,26,54,1)'; x.beginPath(); x.moveTo(w * 0.8, hor - 10 * dpr); x.lineTo(w, hor - 10 * dpr); x.lineTo(w, hor + 30 * dpr); x.lineTo(w * 0.83, hor + 30 * dpr); x.fill();
-    ['#ef4444', '#38bdf8', '#f59e0b', '#22c55e'].forEach((c, i) => { x.fillStyle = c; x.fillRect(w * (0.84 + i * 0.037), hor - 34 * dpr, w * 0.032, 22 * dpr); });
-    x.fillStyle = 'rgba(15,23,42,.96)'; x.beginPath(); x.moveTo(0, h); x.lineTo(w, h); x.lineTo(w * 0.6, hor); x.lineTo(w * 0.4, hor); x.fill();
-    x.strokeStyle = '#facc15'; x.lineWidth = 4 * dpr; x.setLineDash([30 * dpr, 30 * dpr]); x.lineDashOffset = -el / 3;
-    x.beginPath(); x.moveTo(w / 2, h); x.lineTo(w / 2, hor); x.stroke(); x.setLineDash([]);
-    const p = ease(k * 1.05);
-    const cy = lerp(h * 0.96, hor + 8 * dpr, p), cxp = lerp(w * 0.46, w * 0.78, (p - 0.6) / 0.4), esc = lerp(3, 0.6, p);
-    const luz = x.createRadialGradient(cxp, cy - 40 * dpr * esc, 0, cxp, cy - 40 * dpr * esc, 280 * dpr * esc);
-    luz.addColorStop(0, 'rgba(254,240,138,.35)'); luz.addColorStop(1, 'transparent'); x.fillStyle = luz; x.fillRect(0, 0, w, h);
-    x.font = `${70 * dpr * esc}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`; x.textAlign = 'center';
-    x.save(); x.translate(cxp, cy); x.scale(-1, 1); x.fillText('🚛', 0, 0); x.restore();
-    x.globalAlpha = 1;
+    const k = Math.max(0, Math.min(1, (el - T.ruta) / (T.dash - T.ruta)));
+    x.globalAlpha = Math.max(0, Math.min(1, (el - T.ruta + 300) / 500, (T.dash + 300 - el) / 500));
+    const vert = h > w, u = vert ? w / 950 : Math.min(w / 1500, h / 820), gy = h * (vert ? 0.64 : 0.8), L = 4200 * u;
+    const ini = 760 * u, finX = L - 520 * u;
+    const mov = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const tx = ini + (finX - ini) * mov(Math.min(1, k * 1.12));
+    const cam = Math.max(0, Math.min(L - w, tx - w * 0.42));
+    const amanecer = ease((k - 0.15) / 0.8);
+    // cielo: de noche al amanecer
+    const sk = x.createLinearGradient(0, 0, 0, gy);
+    sk.addColorStop(0, `rgb(${lerp(2, 30, amanecer)},${lerp(6, 58, amanecer)},${lerp(23, 120, amanecer)})`);
+    sk.addColorStop(0.75, `rgb(${lerp(11, 251, amanecer)},${lerp(31, 146, amanecer)},${lerp(75, 60, amanecer)})`);
+    sk.addColorStop(1, `rgb(${lerp(15, 254, amanecer)},${lerp(40, 215, amanecer)},${lerp(90, 170, amanecer)})`);
+    x.fillStyle = sk; x.fillRect(0, 0, w, h);
+    // sol que asoma detrás del mar (derecha)
+    const sy = lerp(gy + 60 * u, gy - 120 * u, amanecer), sx = w * 0.8 - cam * 0.05;
+    const sol = x.createRadialGradient(sx, sy, 0, sx, sy, 260 * u); sol.addColorStop(0, `rgba(255,237,160,${0.9 * amanecer})`); sol.addColorStop(0.25, `rgba(253,186,116,${0.5 * amanecer})`); sol.addColorStop(1, 'rgba(253,186,116,0)');
+    x.fillStyle = sol; x.fillRect(0, 0, w, h);
+    // estrellas que se apagan
+    x.fillStyle = '#e0f2fe'; for (let i = 0; i < 70; i++) { x.globalAlpha = (1 - amanecer) * 0.8 * Math.min(1, (el - T.ruta + 300) / 500); x.fillRect((i * 7919) % w, ((i * 3571) % (gy * 0.55)), 1.6 * dpr, 1.6 * dpr); }
+    x.globalAlpha = Math.max(0, Math.min(1, (el - T.ruta + 300) / 500, (T.dash + 300 - el) / 500));
+    const base = x.globalAlpha;
+    // cerros lejanos (paralaje 0.12) y ciudad (0.3)
+    x.fillStyle = `rgba(${lerp(15, 70, amanecer)},${lerp(23, 52, amanecer)},${lerp(50, 80, amanecer)},1)`;
+    x.beginPath(); x.moveTo(0, gy); for (let sx2 = 0; sx2 <= w; sx2 += 8 * dpr) { const wx = sx2 + cam * 0.12; x.lineTo(sx2, gy - 150 * u - Math.sin(wx / (260 * u)) * 60 * u - Math.sin(wx / (97 * u)) * 18 * u); } x.lineTo(w, gy); x.fill();
+    for (let i = 0; i < 60; i++) {
+      const bx = i * 120 * u - cam * 0.3, bw = 80 * u, bh = (70 + ((i * 53) % 130)) * u; if (bx < -bw || bx > w) continue;
+      x.fillStyle = `rgba(${lerp(10, 40, amanecer)},${lerp(18, 35, amanecer)},${lerp(40, 60, amanecer)},1)`; x.fillRect(bx, gy - 40 * u - bh, bw, bh);
+      x.fillStyle = `rgba(253,224,71,${0.55 * (1 - amanecer * 0.7)})`;
+      for (let j = 0; j < 10; j++) if ((i * 7 + j * 3) % 4) x.fillRect(bx + (8 + (j % 3) * 24) * u, gy - 40 * u - bh + (12 + Math.floor(j / 3) * 26) * u, 10 * u, 8 * u);
+    }
+    // vereda, berma y pista
+    x.fillStyle = '#1e293b'; x.fillRect(0, gy - 40 * u, w, 40 * u);
+    x.fillStyle = '#111827'; x.fillRect(0, gy, w, h - gy);
+    x.fillStyle = '#e5e7eb'; x.fillRect(0, gy + 2 * u, w, 3 * u);
+    x.fillStyle = '#facc15'; for (let d = -((cam) % (160 * u)); d < w; d += 160 * u) x.fillRect(d, gy + 70 * u, 80 * u, 6 * u);
+    // postes de alumbrado (paralaje 1, mismo plano que la vereda)
+    for (let wx = 300 * u; wx < L; wx += 520 * u) {
+      const px = wx - cam; if (px < -100 * u || px > w + 100 * u) continue;
+      x.fillStyle = '#475569'; x.fillRect(px, gy - 260 * u, 6 * u, 220 * u); x.fillRect(px, gy - 260 * u, 60 * u, 6 * u);
+      const lg = x.createRadialGradient(px + 56 * u, gy - 250 * u, 0, px + 56 * u, gy - 250 * u, 200 * u); lg.addColorStop(0, `rgba(254,240,138,${0.45 * (1 - amanecer)})`); lg.addColorStop(1, 'rgba(254,240,138,0)');
+      x.fillStyle = lg; x.fillRect(px - 150 * u, gy - 460 * u, 420 * u, 460 * u);
+    }
+    // almacén de salida (inicio del recorrido)
+    const ax = 120 * u - cam;
+    if (ax > -620 * u) {
+      x.fillStyle = '#334155'; x.fillRect(ax, gy - 260 * u, 560 * u, 220 * u);
+      x.fillStyle = '#475569'; x.beginPath(); x.moveTo(ax - 20 * u, gy - 260 * u); x.lineTo(ax + 280 * u, gy - 330 * u); x.lineTo(ax + 580 * u, gy - 260 * u); x.fill();
+      x.fillStyle = '#0f172a'; x.fillRect(ax + 330 * u, gy - 180 * u, 180 * u, 140 * u);
+      x.fillStyle = 'rgba(254,240,138,.35)'; x.fillRect(ax + 340 * u, gy - 170 * u, 160 * u, 130 * u);
+      x.fillStyle = '#0284c7'; x.fillRect(ax + 40 * u, gy - 240 * u, 240 * u, 46 * u);
+      x.fillStyle = '#fff'; x.font = `800 ${26 * u}px Inter,sans-serif`; x.textAlign = 'center'; x.fillText('ALMACÉN', ax + 160 * u, gy - 208 * u);
+    }
+    // puerto (destino): garita, grúas pórtico, contenedores apilados, barco y mar
+    const P = L - 460 * u - cam;
+    if (P < w + 900 * u) {
+      x.fillStyle = `rgba(${lerp(8, 40, amanecer)},${lerp(30, 90, amanecer)},${lerp(60, 140, amanecer)},1)`; x.fillRect(P + 120 * u, gy - 40 * u, 2000 * u, 40 * u);
+      x.fillStyle = '#1f2937'; x.beginPath(); x.moveTo(P + 230 * u, gy - 52 * u); x.lineTo(P + 900 * u, gy - 52 * u); x.lineTo(P + 860 * u, gy - 10 * u); x.lineTo(P + 250 * u, gy - 10 * u); x.fill();
+      const cols = ['#ef4444', '#3b82f6', '#f59e0b', '#22c55e', '#a855f7', '#0ea5e9'];
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) { x.fillStyle = cols[(i + j * 2) % 6]; x.fillRect(P + (270 + i * 64) * u, gy - (80 + j * 28) * u, 60 * u, 26 * u); }
+      for (let c = 0; c < 2; c++) { const gx = P + (300 + c * 300) * u; x.strokeStyle = '#f59e0b'; x.lineWidth = 7 * u;
+        x.beginPath(); x.moveTo(gx, gy - 40 * u); x.lineTo(gx, gy - 330 * u); x.moveTo(gx + 90 * u, gy - 40 * u); x.lineTo(gx + 90 * u, gy - 330 * u);
+        x.moveTo(gx - 160 * u, gy - 320 * u); x.lineTo(gx + 260 * u, gy - 320 * u); x.stroke(); }
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { x.fillStyle = cols[(i * 2 + j) % 6]; x.fillRect(P - (260 - i * 64) * u, gy - (66 + j * 28) * u, 60 * u, 26 * u); }
+      x.fillStyle = '#64748b'; x.fillRect(P + 30 * u, gy - 210 * u, 12 * u, 170 * u); x.fillRect(P + 170 * u, gy - 210 * u, 12 * u, 170 * u);
+      x.fillStyle = '#0284c7'; x.fillRect(P + 20 * u, gy - 240 * u, 172 * u, 40 * u);
+      x.fillStyle = '#fff'; x.font = `800 ${18 * u}px Inter,sans-serif`; x.textAlign = 'center'; x.fillText('PUERTO', P + 106 * u, gy - 213 * u);
+      x.fillStyle = k > 0.92 ? '#22c55e' : '#ef4444'; x.beginPath(); x.arc(P + 36 * u, gy - 190 * u, 7 * u, 0, 7); x.fill();
+      x.strokeStyle = '#fbbf24'; x.lineWidth = 6 * u; x.beginPath(); const ab = k > 0.93 ? -1.3 : 0; x.moveTo(P + 42 * u, gy - 120 * u); x.lineTo(P + 42 * u + Math.cos(ab) * 130 * u, gy - 120 * u + Math.sin(ab) * 130 * u); x.stroke();
+    }
+    camion(tx - cam, gy + 40 * u, u, tx, el);
+    x.globalAlpha = base; x.globalAlpha = 1;
   }
   function dash(el) {
     if (el < T.dash - 300 || el > T.cierre + 300) return;
