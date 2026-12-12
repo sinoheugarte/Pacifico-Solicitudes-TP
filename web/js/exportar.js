@@ -222,8 +222,16 @@ async function whatsapp(rep, formato, m) {
     return;
   }
   const f = new File([arch.blob], arch.nombre, { type: arch.blob.type });
-  let puede = false; try { puede = !pc() && !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
-  if (puede) { await copiar(texto); try { await navigator.share({ files: [f], title: rep.titulo }); } catch { /* cancelado */ } return; }
+  // PDF y HTML se comparten como siempre (hoja de compartir del sistema → WhatsApp → contacto), también en Windows.
+  // Excel y PowerPoint en PC no pasan por el compartir de Windows: para ellos queda el panel con el ayudante.
+  const oficina = formato === 'excel' || formato === 'ppt';
+  let puede = false; try { puede = (!pc() || !oficina) && !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
+  if (puede) {
+    await copiar(texto);
+    if (pc()) toast('Elige WhatsApp y el contacto. El mensaje quedó copiado: pégalo con Ctrl + V si quieres.');
+    try { await navigator.share({ files: [f], title: rep.titulo }); } catch { /* cancelado */ }
+    return;
+  }
   if (!pc()) { // celular cuyo navegador no comparte este tipo de archivo: se descarga y se abre el chat con el mensaje
     descargarBlob(arch.blob, arch.nombre); abrirWa(texto);
     toast('Se descargó el archivo: en el chat toca 📎 › Documento y elígelo de Descargas.'); return;
