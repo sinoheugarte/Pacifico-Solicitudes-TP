@@ -87,7 +87,7 @@ function marco() {
 let ultimaLista = '#/bandeja'; // última ventana que no es un detalle: a dónde vuelve "atrás"
 function navegar() {
   const [ruta, qs] = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?');
-  if (ruta !== 'solicitud' && ruta !== 'asignar') ultimaLista = location.hash || '#/bandeja';
+  if (ruta !== 'solicitud' && ruta !== 'asignar') window.__ultimaLista = ultimaLista = location.hash || '#/bandeja';
   const fn = RUTAS[ruta] || V.bandeja;
   destruirGraficos();
   $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === (ruta === 'solicitud' || ruta === 'asignar' ? 'bandeja' : ruta)));

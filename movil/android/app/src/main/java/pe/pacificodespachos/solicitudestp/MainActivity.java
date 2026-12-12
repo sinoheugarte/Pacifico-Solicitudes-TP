@@ -25,6 +25,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Compartir archivos de verdad (Excel, PowerPoint, PDF) directo a WhatsApp u Outlook — igual que en Kipu
+        registerPlugin(CompartirPlugin.class);
         super.onCreate(savedInstanceState);
         if (bridge != null && bridge.getWebView() != null) {
             WebView web = bridge.getWebView();

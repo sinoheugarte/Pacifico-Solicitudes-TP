@@ -1,6 +1,6 @@
 // Exportación y envío de reportes: Excel, PowerPoint, PDF y HTML; compartir por correo y WhatsApp.
 // Un "reporte" es { titulo, subtitulo, kpis: [[etiqueta, valor]], graficos: [canvas], tabla: { cols, filas } }.
-import { state, esc, toast, modal, descargarBlob, archivoSeguro, ahoraTxt, aBase64, graficosActivos } from './core.js?v=__V__';
+import { state, esc, toast, modal, descargarBlob, archivoSeguro, ahoraTxt, aBase64, graficosActivos, esNativa } from './core.js?v=__V__';
 import * as G from './graph.js?v=__V__';
 
 const AZUL = '0B1F4B', CIAN = '0284C7';
@@ -114,16 +114,48 @@ footer{text-align:center;color:#64748b;font-size:12px;padding:20px}</style></hea
 const FORMATOS = { excel, ppt, pdf, html };
 const textoResumen = (rep) => `*${rep.titulo}*\n${rep.subtitulo || ''}\n\n${(rep.kpis || []).map(([k, v]) => `• ${k}: ${v}`).join('\n')}\n\nGenerado ${ahoraTxt()} · Solicitudes TP`;
 
-/** Comparte por WhatsApp: con archivo si el teléfono lo permite; si no, el resumen en texto. */
-async function whatsapp(rep, formato) {
-  const arch = formato ? await FORMATOS[formato](rep) : null;
-  if (arch && navigator.canShare) {
-    const f = new File([arch.blob], arch.nombre, { type: arch.blob.type });
-    if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: rep.titulo, text: textoResumen(rep) }); return; } catch { /* cancelado */ return; } }
+/* ------------------------------ WhatsApp ------------------------------
+   Igual que en Kipu:
+   · App Android (APK): el plugin "Compartir" pasa el archivo real (también Excel y PowerPoint) y abre WhatsApp en la lista
+     de contactos; el mensaje queda copiado para pegarlo (WhatsApp descarta los documentos si llegan con texto).
+   · Celular con navegador que permite compartir archivos: hoja de compartir del sistema.
+   · PC (Windows): el compartir de Windows no deja pasar Excel ni PowerPoint, así que el archivo se ARRASTRA al chat
+     de WhatsApp desde la ventana de la app (o se descarga), y WhatsApp se abre con el mensaje. */
+const pc = () => !esNativa() && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const copiar = async (t) => { try { return await Promise.race([navigator.clipboard.writeText(t).then(() => true), new Promise((ok) => setTimeout(() => ok(false), 1200))]); } catch { return false; } };
+const abrirWa = (texto) => { if (pc()) location.href = `whatsapp://send?text=${encodeURIComponent(texto)}`; else window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank'); };
+
+async function whatsapp(rep, formato, m) {
+  const texto = textoResumen(rep);
+  if (!formato) { abrirWa(texto); return; }
+  const arch = await FORMATOS[formato](rep);
+  const P = window.Capacitor?.Plugins;
+  if (esNativa() && P?.Filesystem && (P.Compartir || P.Share)) {
+    const { uri } = await P.Filesystem.writeFile({ path: archivoSeguro(arch.nombre), data: await aBase64(arch.blob), directory: 'CACHE' });
+    if (P.Compartir) {
+      toast('Elige el contacto o grupo en WhatsApp y envía. El mensaje quedó copiado: pégalo en el chat si quieres.');
+      await P.Compartir.compartir({ archivos: [uri], texto, asunto: rep.titulo, titulo: rep.titulo, app: 'whatsapp', textoAparte: true });
+    } else await P.Share.share({ title: rep.titulo, files: [uri], dialogTitle: 'Enviar por WhatsApp' }); // APK anterior
+    return;
   }
-  if (arch) descargarBlob(arch.blob, arch.nombre);
-  window.open(`https://wa.me/?text=${encodeURIComponent(textoResumen(rep))}`, '_blank');
-  if (arch) toast('Se descargó el archivo: adjúntalo en el chat de WhatsApp');
+  const f = new File([arch.blob], arch.nombre, { type: arch.blob.type });
+  let puede = false; try { puede = !pc() && !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
+  if (puede) { await copiar(texto); try { await navigator.share({ files: [f], title: rep.titulo }); } catch { /* cancelado */ } return; }
+  // PC: panel para arrastrar el archivo al chat
+  const caja = m.querySelector('#waArr');
+  const url = URL.createObjectURL(arch.blob);
+  const ext = arch.nombre.split('.').pop().toUpperCase();
+  caja.hidden = false;
+  caja.innerHTML = `<div class="wa-arr-t"><b>Listo para WhatsApp</b><span>1) Abre el chat · 2) Arrastra el archivo y suéltalo en el chat · 3) Envía</span></div>
+    <div class="wa-arr-f" draggable="true" title="Arrástralo al chat de WhatsApp"><span class="wa-grip" aria-hidden="true"></span><i>${ext === 'XLSX' ? 'XLS' : ext}</i><b>${esc(arch.nombre)}</b><small>${(arch.blob.size / 1024).toFixed(0)} KB</small></div>
+    <div class="wa-arr-b"><button class="btn" data-wa-abrir>💬 Abrir WhatsApp</button><button class="btn sec" data-wa-bajar>⬇ Descargar</button></div>
+    <p class="sutil">El mensaje con el resumen ya está copiado: pégalo en el chat con Ctrl + V. Si no puedes arrastrar, descárgalo y arrástralo desde Descargas (Ctrl + J).</p>`;
+  const fila = caja.querySelector('.wa-arr-f');
+  fila.addEventListener('dragstart', (e) => { e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('DownloadURL', `${arch.blob.type || 'application/octet-stream'}:${arch.nombre}:${url}`); });
+  caja.querySelector('[data-wa-abrir]').onclick = () => abrirWa(texto);
+  caja.querySelector('[data-wa-bajar]').onclick = () => descargarBlob(arch.blob, arch.nombre);
+  await copiar(texto);
+  caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 /** Envía por correo desde la cuenta del usuario (Graph) con el archivo adjunto; si no se puede, abre Outlook redactado. */
@@ -151,6 +183,7 @@ export async function menu(rep) {
     cuerpo: `<div class="exp">
       <h4>Descargar</h4><div class="exp-grid">${BTN.map(([f, i, t]) => `<button class="exp-b" data-dl="${f}"><span>${i}</span>${t}</button>`).join('')}</div>
       <h4>Enviar por WhatsApp</h4><div class="exp-grid"><button class="exp-b wa" data-wa=""><span>💬</span>Resumen</button>${BTN.map(([f, i, t]) => `<button class="exp-b wa" data-wa="${f}"><span>${i}</span>${t}</button>`).join('')}</div>
+      <div class="wa-arr" id="waArr" hidden></div>
       <h4>Enviar por correo</h4><input class="inp" id="exPara" placeholder="Para: correo1@…; correo2@…" value="${esc(state.user?.email || '')}">
       <div class="exp-grid">${BTN.map(([f, i, t]) => `<button class="exp-b ml" data-ml="${f}"><span>${i}</span>${t}</button>`).join('')}</div></div>`,
     alAbrir: (m) => m.addEventListener('click', async (e) => {
@@ -158,7 +191,7 @@ export async function menu(rep) {
       b.classList.add('cargando');
       try {
         if (b.dataset.dl) { const a = await FORMATOS[b.dataset.dl](rep); descargarBlob(a.blob, a.nombre); toast(`${a.nombre} ✓`); }
-        else if ('wa' in b.dataset) await whatsapp(rep, b.dataset.wa || null);
+        else if ('wa' in b.dataset) await whatsapp(rep, b.dataset.wa || null, m);
         else if (b.dataset.ml) { const para = m.querySelector('#exPara').value.trim(); if (!para) throw new Error('Escribe al menos un correo'); await correo(rep, b.dataset.ml, para); }
       } catch (err) { toast(err.message, true); } finally { b.classList.remove('cargando'); }
     }),

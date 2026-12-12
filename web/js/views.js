@@ -84,11 +84,13 @@ export function bandeja(params) {
   $('[data-exp]').onclick = () => X.menu({ titulo: 'Bandeja de solicitudes', subtitulo: `${TABS.find((t) => t[0] === filtro.tab)[1]}${conRango ? ` · ${(camposTab().find(([k]) => k === filtro.campo) || [0, ''])[1]} ${filtro.de ? fecha(new Date(`${filtro.de}T00:00`)) : '…'} – ${filtro.a ? fecha(new Date(`${filtro.a}T00:00`)) : '…'}` : ''}`, kpis: [['Solicitudes', actual.length]], graficos: [], tabla: tablaSolicitudes(actual) });
 }
 export const tablaSolicitudes = (l) => ({
-  cols: ['ID', 'Fecha solicitud', 'N° Orden', 'Cliente', 'Tipo de carga', 'Fecha servicio', 'Horario', 'Solicitante', 'Estado', 'Decidido por', 'Fecha decisión', 'Motivo', 'Transportista(s)', 'Fecha envío', 'Asignado por'],
-  filas: l.map((s) => [s.id, fecha(s.fechaSol), s.orden, s.cliente, s.tipoCarga, fecha(s.fechaServ), s.horario, s.solicitante, s.estado, s.decididoPor, fechaHora(s.fechaDecision), s.motivo, s.transportistas.join(', '), fechaHora(s.fechaEnvio), s.asignadoPor]),
+  ids: l.map((s) => s.id), // para abrir la solicitud al hacer clic en la fila
+  cols: ['ID', 'Fecha solicitud', 'N° Orden', 'Cliente', 'Tipo de carga', 'Tipo de mercancía', "Cont. 20'", "Cont. 40'", 'Fecha servicio', 'Horario', 'Solicitante', 'Estado', 'Decidido por', 'Fecha decisión', 'Motivo', 'Transportista(s)', 'Fecha envío', 'Asignado por'],
+  filas: l.map((s) => [s.id, fecha(s.fechaSol), s.orden, s.cliente, s.tipoCarga, s.tipoMerc || '', s.c20 ?? '', s.c40 ?? '', fecha(s.fechaServ), s.horario, s.solicitante, s.estado, s.decididoPor, fechaHora(s.fechaDecision), s.motivo, s.transportistas.join(', '), fechaHora(s.fechaEnvio), s.asignadoPor]),
 });
 
 /* ============================ DETALLE Y DECISIÓN ============================ */
+const nombreVolver = () => ({ panel: 'Panel', dashboard: 'Dashboard', reportes: 'Reportes', ajustes: 'Ajustes' })[(window.__ultimaLista || '').replace(/^#\/?/, '').split('?')[0]] || 'Bandeja';
 export function detalle(params) {
   const s = buscarSol(params.get('id'));
   if (!s) { vista().innerHTML = '<div class="vacio">No se encontró la solicitud.</div>'; return; }
@@ -99,7 +101,7 @@ export function detalle(params) {
       : `<div class="campo${['local', 'obs', 'mercancia', 'devolucion'].includes(k) ? ' ancho' : ''}"><span>${t}</span><b>${esc(valor(s, k))}</b></div>`).join('')}</div></div>`;
   const puede = esAutorizado() && s.estado === 'POR REVISAR';
   vista().innerHTML = `
-    <a class="volver" href="#/bandeja">‹ Bandeja</a>
+    <a class="volver" href="${esc(window.__ultimaLista || '#/bandeja')}">‹ ${esc(nombreVolver())}</a>
     <section class="cab"><div><small>SOLICITUD DE SERVICIO DE TRANSPORTE</small><h1>N° Orden ${esc(s.orden)} · ${esc(s.cliente)}</h1>
       <p>${pill(s.estado)} Solicitado ${fechaHora(s.fechaSol)} por ${esc(s.solicitante)}</p></div>
       <button class="btn sec" data-exp>⇪ Exportar</button></section>
@@ -251,8 +253,11 @@ export function reportes() {
       <label>Transportista<select class="inp" id="rTr"><option value="">Todos</option>${opc(state.transportistas)}</select></label>
     </div>
     <div id="rep"></div>`;
+  // Los filtros se recuerdan: al volver de una solicitud el reporte sigue igual
+  for (const [id, v] of Object.entries(filtroRep)) if ($(`#${id}`) && v != null) $(`#${id}`).value = v;
   const armar = () => {
     destruirGraficos();
+    for (const id of ['rTipo', 'rDe', 'rA', 'rCli', 'rTr']) filtroRep[id] = $(`#${id}`).value;
     const de = new Date(`${$('#rDe').value}T00:00`), a = new Date(`${$('#rA').value}T23:59`), cli = $('#rCli').value, tr = $('#rTr').value, tipo = $('#rTipo').value;
     let l = state.solicitudes.filter((s) => s.fechaSol >= de && s.fechaSol <= a && (!cli || s.cliente === cli) && (!tr || s.transportistas.includes(tr)));
     if (tipo === 'rech') l = l.filter((s) => s.estado === 'RECHAZADA');
@@ -264,24 +269,29 @@ export function reportes() {
       const filas = Object.entries(m[clave]).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, v, `${num((v / Math.max(1, tipo === 'transp' ? Object.values(m.porTransp).reduce((p, q) => p + q, 0) : m.total)) * 100, 1)} %`]);
       rep = { titulo: tipo === 'transp' ? 'Reporte por transportista' : 'Reporte por cliente', subtitulo: sub, kpis: [['Solicitudes', m.total], ['Enviadas', m.enviadas]], tabla: { cols: [tipo === 'transp' ? 'Transportista' : 'Cliente', 'Servicios', 'Participación'], filas } };
     } else if (tipo === 'tiempos') {
-      const filas = l.filter((s) => s.fechaDecision).map((s) => [s.orden, s.cliente, fechaHora(s.fechaSol), fechaHora(s.fechaDecision), horasTxt((s.fechaDecision - s.fechaSol) / 36e5), fechaHora(s.fechaEnvio), s.fechaEnvio ? horasTxt((s.fechaEnvio - s.fechaDecision) / 36e5) : '—', s.decididoPor, s.asignadoPor]);
-      rep = { titulo: 'Reporte de tiempos de atención', subtitulo: sub, kpis: [['T. prom. aprobación', horasTxt(m.tAprob)], ['T. prom. asignación', horasTxt(m.tAsig)], ['Solicitudes', m.total]], tabla: { cols: ['N° Orden', 'Cliente', 'Solicitud', 'Decisión', 'Tiempo aprob.', 'Envío', 'Tiempo asig.', 'Decidido por', 'Asignado por'], filas } };
+      const lt = l.filter((s) => s.fechaDecision);
+      const filas = lt.map((s) => [s.orden, s.cliente, fechaHora(s.fechaSol), fechaHora(s.fechaDecision), horasTxt((s.fechaDecision - s.fechaSol) / 36e5), fechaHora(s.fechaEnvio), s.fechaEnvio ? horasTxt((s.fechaEnvio - s.fechaDecision) / 36e5) : '—', s.decididoPor, s.asignadoPor]);
+      rep = { titulo: 'Reporte de tiempos de atención', subtitulo: sub, kpis: [['T. prom. aprobación', horasTxt(m.tAprob)], ['T. prom. asignación', horasTxt(m.tAsig)], ['Solicitudes', m.total]], tabla: { ids: lt.map((s) => s.id), cols: ['N° Orden', 'Cliente', 'Solicitud', 'Decisión', 'Tiempo aprob.', 'Envío', 'Tiempo asig.', 'Decidido por', 'Asignado por'], filas } };
     } else if (tipo === 'rech') {
-      rep = { titulo: 'Reporte de solicitudes rechazadas', subtitulo: sub, kpis: [['Rechazadas', l.length]], tabla: { cols: ['N° Orden', 'Cliente', 'Fecha', 'Rechazado por', 'Motivo'], filas: l.map((s) => [s.orden, s.cliente, fecha(s.fechaSol), s.decididoPor, s.motivo]) } };
+      rep = { titulo: 'Reporte de solicitudes rechazadas', subtitulo: sub, kpis: [['Rechazadas', l.length]], tabla: { ids: l.map((s) => s.id), cols: ['N° Orden', 'Cliente', 'Fecha', 'Rechazado por', 'Motivo'], filas: l.map((s) => [s.orden, s.cliente, fecha(s.fechaSol), s.decididoPor, s.motivo]) } };
     } else rep = { titulo: 'Reporte general de solicitudes', subtitulo: sub, kpis: [['Solicitudes', m.total], ['Enviadas', m.enviadas], ['Rechazadas', m.rechazadas], ['Tasa aprobación', m.tasaAprob === null ? '—' : `${num(m.tasaAprob * 100, 1)} %`], ['T. prom. aprobación', horasTxt(m.tAprob)], ['T. prom. asignación', horasTxt(m.tAsig)]], tabla: tablaSolicitudes(l) };
-    const iEst = rep.tabla.cols.indexOf('Estado');
+    const iEst = rep.tabla.cols.indexOf('Estado'), iOrd = rep.tabla.cols.indexOf('N° Orden');
     $('#rep').innerHTML = `<div class="rep"><header><div><h2>${esc(rep.titulo)}</h2><p>${esc(rep.subtitulo)}</p></div><button class="btn" data-exp>⇪ Exportar y compartir</button></header>
       <div class="kpis chico">${rep.kpis.map(([k, v]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
       ${rep.tabla.filas.length > 1 && (tipo === 'transp' || tipo === 'cliente') ? '<div class="g"><div class="gc"><canvas id="gRep"></canvas></div></div>' : ''}
-      <div class="tabla"><table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.map((f) => `<tr>${f.map((v, i) => `<td>${i === iEst ? pill(v) : esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${rep.tabla.cols.length}">Sin datos en el rango</td></tr>`}</tbody></table></div></div>`;
+      <div class="tabla"><table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.map((f, r) => { const id = rep.tabla.ids?.[r];
+        return `<tr${id != null ? ` class="fila-ir" data-ir="${esc(id)}" title="Abrir la solicitud"` : ''}>${f.map((v, i) => `<td>${i === iEst ? pill(v) : i === iOrd && id != null ? `<a class="ir-orden" href="#/solicitud?id=${esc(id)}">${esc(v)}</a>` : esc(v)}</td>`).join('')}</tr>`; }).join('') || `<tr><td colspan="${rep.tabla.cols.length}">Sin datos en el rango</td></tr>`}</tbody></table></div></div>`;
     const cv = $('#gRep');
     if (cv) { cv.dataset.titulo = rep.titulo; grafico(cv, { type: 'bar', data: { labels: rep.tabla.filas.map((f) => f[0]), datasets: [{ data: rep.tabla.filas.map((f) => f[1]), backgroundColor: PALETA, borderRadius: 8 }] }, options: { plugins: { legend: { display: false } } } }); rep.graficos = [cv]; }
     $('#rep [data-exp]').onclick = () => X.menu(rep);
+    // Clic en cualquier parte de la fila (o en el N° de orden) abre la solicitud
+    $('#rep tbody').onclick = (e) => { const tr = e.target.closest('tr[data-ir]'); if (tr && !e.target.closest('a')) location.hash = `#/solicitud?id=${tr.dataset.ir}`; };
   };
   $$('.filtros .inp').forEach((i) => i.onchange = armar);
   armar();
 }
 
+const filtroRep = {};
 /* ================================ AJUSTES ================================ */
 export function ajustes() {
   const c = G.getCfg();
