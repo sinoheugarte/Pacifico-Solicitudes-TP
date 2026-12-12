@@ -214,6 +214,7 @@ async function compartirSistema(f, rep, texto) {
   let p;
   // Como en Control Sal: el archivo va con el mensaje del resumen; si WhatsApp no lo toma, también queda copiado
   try { p = navigator.share({ files: [f], title: rep.titulo, text: texto }); } catch (e) { p = Promise.reject(e); }
+  if (pc()) toast('Elige WhatsApp y el contacto: el archivo va con el mensaje del resumen.');
   copiar(texto);
   try { await p; } catch (e) {
     if (e?.name === 'AbortError') return; // cerró la ventana sin elegir
@@ -236,10 +237,10 @@ async function whatsapp(rep, formato, m) {
   }
   // El compartir del navegador rechaza tipos con parámetros ("text/html;charset=utf-8"): se pasa el tipo limpio
   const f = new File([arch.blob], arch.nombre, { type: (arch.blob.type || 'application/octet-stream').split(';')[0].trim() });
-  // Teléfono: hoja de compartir del sistema con el archivo y el mensaje.
-  // PC: el compartir de Windows manda el archivo y el mensaje como dos envíos separados en WhatsApp; con el ayudante
-  // van juntos (el mensaje como texto del archivo), así que en PC todos los formatos usan el panel del ayudante.
-  let puede = false; try { puede = !pc() && !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
+  // PDF y HTML se comparten directo (hoja de compartir del sistema → WhatsApp → contacto), también en Windows.
+  // Excel y PowerPoint en PC no pasan por el compartir de Windows: para ellos queda el panel con el ayudante.
+  const oficina = formato === 'excel' || formato === 'ppt';
+  let puede = false; try { puede = (!pc() || !oficina) && !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
   if (puede) { await compartirSistema(f, rep, texto); return; }
   if (!pc()) { // celular cuyo navegador no comparte este tipo de archivo: se descarga y se abre el chat con el mensaje
     descargarBlob(arch.blob, arch.nombre); abrirWa(texto);
