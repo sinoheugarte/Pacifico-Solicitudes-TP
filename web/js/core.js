@@ -89,6 +89,9 @@ export function destruirGraficos() { graficos.forEach((c) => { try { c.destroy()
 export const graficosActivos = () => [...graficos];
 
 /* ------------------------------ descargas ------------------------------ */
+/** Botón único de "Exportar y compartir": mismo modelo en todas las ventanas, siempre arriba junto al título. */
+export const BTN_EXP = '<button class="btn btn-exp" data-exp title="Exportar a Excel, PowerPoint, PDF o HTML y compartir por WhatsApp o correo"><span class="bx-i">⇪</span><span class="bx-t">Exportar y compartir</span></button>';
+export const tituloConExp = (t) => `<div class="hero-tit"><h1>${t}</h1>${BTN_EXP}</div>`;
 export const esNativa = () => !!window.Capacitor?.isNativePlatform?.();
 export const aBase64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
 async function guardarNativo(blob, nombre) {

@@ -1,5 +1,5 @@
 // Pantallas: Bandeja, Detalle y decisión, Asignar transportista, Dashboard, Reportes y Ajustes.
-import { state, esc, $, $$, fecha, fechaHora, num, horasTxt, pill, toast, modal, grafico, destruirGraficos, PALETA, esAutorizado, isoDia, AUTORIZADOS } from './core.js?v=__V__';
+import { state, esc, $, $$, fecha, fechaHora, num, horasTxt, pill, toast, modal, grafico, destruirGraficos, PALETA, esAutorizado, isoDia, AUTORIZADOS, BTN_EXP, tituloConExp } from './core.js?v=__V__';
 import { CAMPOS, metricas, decidir, asignar } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
 import * as G from './graph.js?v=__V__';
@@ -45,10 +45,10 @@ export function bandeja(params) {
   const conRango = filtro.de || filtro.a;
   const TABS = [['POR REVISAR', 'Por aprobar', m.pendientes], ['APROBADA', 'Por asignar', m.porAsignar], ['ENVIADO', 'Enviadas', m.enviadas], ['RECHAZADA', 'Rechazadas', m.rechazadas], ['TODAS', 'Todas', m.total]];
   vista().innerHTML = `
-    <section class="hero"><div><h1>Bandeja de solicitudes</h1><p>Actualizado ${fechaHora(state.cargado)}${state.demo ? ' · <b class="demo">Modo demostración</b>' : ''}</p></div>
+    <section class="hero"><div>${tituloConExp('Bandeja de solicitudes')}<p>Actualizado ${fechaHora(state.cargado)}${state.demo ? ' · <b class="demo">Modo demostración</b>' : ''}</p></div>
       <div class="hero-k"><div><b>${m.pendientes}</b><span>Por aprobar</span></div><div><b>${m.porAsignar}</b><span>Por asignar</span></div><div><b>${horasTxt(m.tAprob)}</b><span>T. prom. aprobación</span></div></div></section>
     <div class="tabs">${TABS.map(([k, t, n]) => `<button class="tab${filtro.tab === k ? ' on' : ''}" data-tab="${k}">${t}<i>${n}</i></button>`).join('')}</div>
-    <div class="barra"><input class="inp busca" placeholder="🔎  Buscar por orden, cliente, mercancía, solicitante…" value="${esc(filtro.q)}"><button class="btn sec" data-exp>⇪ Exportar</button></div>
+    <div class="barra"><input class="inp busca" placeholder="🔎  Buscar por orden, cliente, mercancía, solicitante…" value="${esc(filtro.q)}"></div>
     <div class="barra fechas-b">
       <label class="rng">Fecha de<select class="inp" id="bCampo">${camposTab().map(([k, t]) => `<option value="${k}"${filtro.campo === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="rng">Desde<input class="inp" type="date" id="bDe" value="${filtro.de}"></label>
@@ -104,7 +104,7 @@ export function detalle(params) {
     <a class="volver" href="${esc(window.__ultimaLista || '#/bandeja')}">‹ ${esc(nombreVolver())}</a>
     <section class="cab"><div><small>SOLICITUD DE SERVICIO DE TRANSPORTE</small><h1>N° Orden ${esc(s.orden)} · ${esc(s.cliente)}</h1>
       <p>${pill(s.estado)} Solicitado ${fechaHora(s.fechaSol)} por ${esc(s.solicitante)}</p></div>
-      <button class="btn sec" data-exp>⇪ Exportar</button></section>
+      ${BTN_EXP}</section>
     ${linea(s)}
     ${bloqueAsignacion(s)}
     <div class="detalle">${secciones.map(bloque).join('')}</div>
@@ -197,7 +197,7 @@ export function dashboard() {
   const K = [['Solicitudes', m.total, '📥'], ['Por aprobar', m.pendientes, '⏳'], ['Por asignar', m.porAsignar, '🚚'], ['Enviadas', m.enviadas, '✅'],
     ['Tasa de aprobación', m.tasaAprob === null ? '—' : `${num(m.tasaAprob * 100, 1)} %`, '📈'], ['T. prom. aprobación', horasTxt(m.tAprob), '⏱'], ['T. prom. asignación', horasTxt(m.tAsig), '⚡'], ['Rechazadas', m.rechazadas, '✕']];
   vista().innerHTML = `
-    <section class="hero"><div><h1>Dashboard</h1><p>Indicadores de solicitudes, aprobaciones y asignaciones</p></div>
+    <section class="hero"><div>${tituloConExp('Dashboard')}<p>Indicadores de solicitudes, aprobaciones y asignaciones</p></div>
       <div class="seg">${[7, 30, 90, 365, 0].map((d) => `<button class="${d === rango ? 'on' : ''}" data-r="${d}">${d === 0 ? 'Todo' : d === 365 ? '1 año' : `${d} días`}</button>`).join('')}</div>
       <div class="rngs"><label class="rng">Desde<input class="inp" type="date" id="dDe" value="${isoDia(desde)}"></label><label class="rng">Hasta<input class="inp" type="date" id="dA" value="${isoDia(hasta)}"></label></div></section>
     <div class="kpis">${K.map(([t, v, i], k) => `<div class="kpi" style="animation-delay:${k * 50}ms"><span class="ki">${i}</span><b data-cuenta="${typeof v === 'number' ? v : ''}">${v}</b><span>${t}</span></div>`).join('')}</div>
@@ -208,8 +208,7 @@ export function dashboard() {
       <div class="g s4"><h3>Clientes</h3><div class="gc"><canvas data-titulo="Solicitudes por cliente" id="gCli"></canvas></div></div>
       <div class="g s4"><h3>Transportistas asignados</h3><div class="gc"><canvas data-titulo="Asignaciones por transportista" id="gTr"></canvas></div></div>
       <div class="g s12"><h3>Decisiones por autorizado</h3><div class="gc"><canvas data-titulo="Decisiones por autorizado" id="gAut"></canvas></div></div>
-    </div>
-    <div class="barra fin"><button class="btn" data-exp>⇪ Exportar y compartir dashboard</button></div>`;
+    </div>`;
   $$('.seg button').forEach((b) => b.onclick = () => { rango = +b.dataset.r; dashboard(); });
   const manual = () => { if (!$('#dDe').value || !$('#dA').value) return; if ($('#dA').value < $('#dDe').value) { toast('"Hasta" debe ser igual o posterior a "Desde"', true); return; }
     rango = -1; dDe = $('#dDe').value; dA = $('#dA').value; dashboard(); };
@@ -245,7 +244,7 @@ export function reportes() {
   const hoy = isoDia(new Date()), hace = isoDia(fechas.length ? new Date(Math.min(...fechas)) : new Date(Date.now() - 30 * 864e5));
   const opc = (l) => [...new Set(l)].filter(Boolean).sort().map((x) => `<option>${esc(x)}</option>`).join('');
   vista().innerHTML = `
-    <section class="hero"><div><h1>Reportes</h1><p>Arma el reporte, revísalo y compártelo en Excel, PowerPoint, PDF o HTML, por correo o WhatsApp</p></div></section>
+    <section class="hero"><div>${tituloConExp('Reportes')}<p>Arma el reporte, revísalo y compártelo en Excel, PowerPoint, PDF o HTML, por correo o WhatsApp</p></div></section>
     <div class="filtros">
       <label>Tipo<select class="inp" id="rTipo"><option value="general">General de solicitudes</option><option value="transp">Por transportista</option><option value="cliente">Por cliente</option><option value="tiempos">Tiempos de atención</option><option value="rech">Rechazadas y motivos</option></select></label>
       <label>Desde<input class="inp" type="date" id="rDe" value="${hace}"></label><label>Hasta<input class="inp" type="date" id="rA" value="${hoy}"></label>
@@ -276,14 +275,14 @@ export function reportes() {
       rep = { titulo: 'Reporte de solicitudes rechazadas', subtitulo: sub, kpis: [['Rechazadas', l.length]], tabla: { ids: l.map((s) => s.id), cols: ['N° Orden', 'Cliente', 'Fecha', 'Rechazado por', 'Motivo'], filas: l.map((s) => [s.orden, s.cliente, fecha(s.fechaSol), s.decididoPor, s.motivo]) } };
     } else rep = { titulo: 'Reporte general de solicitudes', subtitulo: sub, kpis: [['Solicitudes', m.total], ['Enviadas', m.enviadas], ['Rechazadas', m.rechazadas], ['Tasa aprobación', m.tasaAprob === null ? '—' : `${num(m.tasaAprob * 100, 1)} %`], ['T. prom. aprobación', horasTxt(m.tAprob)], ['T. prom. asignación', horasTxt(m.tAsig)]], tabla: tablaSolicitudes(l) };
     const iEst = rep.tabla.cols.indexOf('Estado'), iOrd = rep.tabla.cols.indexOf('N° Orden');
-    $('#rep').innerHTML = `<div class="rep"><header><div><h2>${esc(rep.titulo)}</h2><p>${esc(rep.subtitulo)}</p></div><button class="btn" data-exp>⇪ Exportar y compartir</button></header>
+    $('#rep').innerHTML = `<div class="rep"><header><div><h2>${esc(rep.titulo)}</h2><p>${esc(rep.subtitulo)}</p></div></header>
       <div class="kpis chico">${rep.kpis.map(([k, v]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
       ${rep.tabla.filas.length > 1 && (tipo === 'transp' || tipo === 'cliente') ? '<div class="g"><div class="gc"><canvas id="gRep"></canvas></div></div>' : ''}
       <div class="tabla"><table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.map((f, r) => { const id = rep.tabla.ids?.[r];
         return `<tr${id != null ? ` class="fila-ir" data-ir="${esc(id)}" title="Abrir la solicitud"` : ''}>${f.map((v, i) => `<td>${i === iEst ? pill(v) : i === iOrd && id != null ? `<a class="ir-orden" href="#/solicitud?id=${esc(id)}">${esc(v)}</a>` : esc(v)}</td>`).join('')}</tr>`; }).join('') || `<tr><td colspan="${rep.tabla.cols.length}">Sin datos en el rango</td></tr>`}</tbody></table></div></div>`;
     const cv = $('#gRep');
     if (cv) { cv.dataset.titulo = rep.titulo; grafico(cv, { type: 'bar', data: { labels: rep.tabla.filas.map((f) => f[0]), datasets: [{ data: rep.tabla.filas.map((f) => f[1]), backgroundColor: PALETA, borderRadius: 8 }] }, options: { plugins: { legend: { display: false } } } }); rep.graficos = [cv]; }
-    $('#rep [data-exp]').onclick = () => X.menu(rep);
+    $('.hero [data-exp]').onclick = () => X.menu(rep);
     // Clic en cualquier parte de la fila (o en el N° de orden) abre la solicitud
     $('#rep tbody').onclick = (e) => { const tr = e.target.closest('tr[data-ir]'); if (tr && !e.target.closest('a')) location.hash = `#/solicitud?id=${tr.dataset.ir}`; };
   };

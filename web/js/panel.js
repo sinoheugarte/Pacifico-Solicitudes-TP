@@ -1,7 +1,7 @@
 // Panel: programación de órdenes como calendario. Columnas = fechas de servicio, filas = horario.
 // Cada celda muestra N° de orden, cliente y CS (carga suelta) / CT (contenerizada), con el color del cliente.
 // Incluye leyenda de colores, conteo y proyección por día, y programación ingresada a mano.
-import { state, esc, $, $$, isoDia, fecha, toast, modal, grafico, destruirGraficos, esAutorizado } from './core.js?v=__V__';
+import { state, esc, $, $$, isoDia, fecha, toast, modal, grafico, destruirGraficos, esAutorizado, tituloConExp } from './core.js?v=__V__';
 import { cambiarManuales, cambiarProg } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
 import { programacionObs } from './obsprog.js?v=__V__';
@@ -99,7 +99,7 @@ export function panel() {
       <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
   };
   $('#vista').innerHTML = `
-    <section class="hero"><div><h1>Panel de programación</h1><p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
+    <section class="hero"><div>${tituloConExp('Panel de programación')}<p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
       <div class="hero-k"><div><b>${cuenta(prox[0])}</b><span>Hoy</span></div><div><b>${cuenta(prox[1])}</b><span>Mañana</span></div><div><b>${sem}</b><span>Próximos 7 días</span></div><div><b>${pico[1] ? `${pico[1]}` : '—'}</b><span>Día pico ${pico[1] ? fecha(new Date(`${pico[0]}T00:00`)).slice(0, 5) : ''}</span></div></div></section>
     <div class="pnl-barra">
       <div class="seg"><button data-nav="-1">◀</button><button data-nav="0">Hoy</button><button data-nav="1">▶</button></div>
@@ -108,7 +108,7 @@ export function panel() {
       <label class="rng">Hasta<input class="inp" type="date" id="pA" value="${claves[claves.length - 1]}"></label>
       <span class="pnl-rango"><b>${totR.ord}</b> órdenes · <b>${totR.c20 + totR.c40}</b> cont. (${totR.c20}×20' · ${totR.c40}×40') · <b>${totR.cs}</b> CS</span>
       <span class="sep"></span>
-      ${puede ? '<button class="btn" data-nueva>＋ Programar orden</button>' : ''}<button class="btn sec" data-exp>⇪ Exportar</button>
+      ${puede ? '<button class="btn" data-nueva>＋ Programar orden</button>' : ''}
     </div>
     <div class="leyenda">${clientes.length ? clientes.map((c) => `<span class="ley${puede ? ' edit' : ''}" data-cli="${esc(c)}" title="${puede ? 'Cambiar el color de este cliente' : ''}"><i style="background:${colorCliente(c)}"></i>${esc(c)}</span>`).join('') : '<span class="sutil">Sin órdenes en este rango</span>'}<span class="sutil ley-x">CS = carga suelta · CT = contenerizada · ✍ = ingresada a mano</span></div>
     <div class="pnl-tabla"><table class="cal">
