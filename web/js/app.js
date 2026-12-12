@@ -61,17 +61,23 @@ function marco() {
       ${instalada() ? '' : '<button class="btn sec actualizar b-instalar" title="Instalar como aplicación en este equipo"><span>📲</span> Instalar app</button>'}
       ${temaBtns()}
       <div class="usuario"><span class="av">${esc((state.user?.nombre || 'D')[0])}</span><div><b>${esc(state.user?.nombre || 'Demostración')}</b><small>${esc(state.user?.email || 'Datos de ejemplo')}</small></div></div></aside>
-    <header class="superior"><img src="img/logo.png" alt=""><b>Solicitudes TP</b>${temaBtns()}${instalada() ? '' : '<button class="btn ico b-instalar" title="Instalar app">📲</button>'}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
+    <header class="superior"><button class="btn ico menu-btn" data-menu aria-label="Abrir menú">☰</button><img src="img/logo.png" alt=""><b>Solicitudes TP</b>${temaBtns()}${instalada() ? '' : '<button class="btn ico b-instalar" title="Instalar app">📲</button>'}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
     <main id="vista"></main>
+    <div class="velo-menu" data-velo></div>
     <nav class="inferior">${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
+  $('[data-menu]').onclick = () => document.body.classList.toggle('menu-abierto');
+  $('[data-velo]').onclick = cerrarMenu;
+  $$('.lateral a, .lateral button').forEach((a) => a.addEventListener('click', () => setTimeout(cerrarMenu, 120)));
   $$('[data-recargar]').forEach((b) => { b.onclick = async () => {
     b.classList.add('girando'); b.disabled = true;
     try { await recargar(); navegar(); } finally { b.classList.remove('girando'); b.disabled = false; }
   }; });
 }
 
+let ultimaLista = '#/bandeja'; // última ventana que no es un detalle: a dónde vuelve "atrás"
 function navegar() {
   const [ruta, qs] = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?');
+  if (ruta !== 'solicitud' && ruta !== 'asignar') ultimaLista = location.hash || '#/bandeja';
   const fn = RUTAS[ruta] || V.bandeja;
   destruirGraficos();
   $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === (ruta === 'solicitud' || ruta === 'asignar' ? 'bandeja' : ruta)));
@@ -134,6 +140,22 @@ async function entrar(demo) {
 }
 
 window.addEventListener('hashchange', navegar);
+function cerrarMenu() { document.body.classList.remove('menu-abierto'); }
+
+/* Botón "atrás" de Android (APK): lo llama MainActivity. Devuelve true si la app lo resolvió;
+   false = estamos en la Bandeja sin nada abierto → Android minimiza la app. */
+window.__atras = () => {
+  if (document.body.classList.contains('menu-abierto')) { cerrarMenu(); return true; }
+  const m = document.querySelector('.modal-fondo');
+  if (m) { (m.querySelector('.x') || m).click(); return true; }
+  if (document.getElementById('aviso-version')) { document.getElementById('aviso-version').remove(); return true; }
+  const ruta = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?')[0];
+  if (ruta === 'bandeja') return false;
+  if (ruta === 'asignar') { const id = new URLSearchParams(location.hash.split('?')[1] || '').get('id'); location.hash = `#/solicitud?id=${id}`; return true; }
+  if (ruta === 'solicitud') { location.hash = ultimaLista; return true; } // vuelve a la ventana de donde se abrió (Bandeja, Panel…)
+  location.hash = '#/bandeja'; // Panel, Dashboard, Reportes, Ajustes → Bandeja
+  return true;
+};
 window.addEventListener('ver-intro', () => mostrarIntro({ forzar: true }));
 window.addEventListener('cambiar-modo', async () => {
   if (state.demo) { if (!G.haySesion()) { try { await G.login(); } catch (e) { toast(e.message, true); return; } } await entrar(false); }

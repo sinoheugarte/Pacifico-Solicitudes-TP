@@ -207,7 +207,8 @@ tr:hover td{background:rgba(56,189,248,.06)}
 
 /* ---------- aviso de nueva versión ---------- */
 .aviso-version{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:500;display:flex;align-items:center;gap:14px;
-  padding:12px 14px 12px 18px;border-radius:16px;background:linear-gradient(135deg,#0284c7,#4f46e5);color:#fff;font-weight:600;box-shadow:0 20px 50px -12px rgba(79,70,229,.7);animation:sube .45s both;max-width:min(560px,92vw)}
+  padding:12px 14px 12px 18px;border-radius:16px;background:linear-gradient(135deg,#0284c7,#4f46e5);color:#fff;font-weight:600;box-shadow:0 20px 50px -12px rgba(79,70,229,.7);animation:avisoEntra .45s both;max-width:min(560px,92vw)}
+@keyframes avisoEntra{from{opacity:0;transform:translate(-50%,-14px)}to{opacity:1;transform:translate(-50%,0)}}
 .aviso-version span{flex:1}.aviso-version .btn{background:#fff;color:#1d4ed8;box-shadow:none;padding:8px 14px}
 .aviso-version .x{border:0;background:none;color:#fff;font-size:20px;cursor:pointer;opacity:.8}
 
@@ -351,3 +352,30 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
 .rng-info{font-size:12.5px;font-weight:700;color:#38bdf8}
 @media (max-width:700px){.fechas-b .pres{width:100%}}
 select.inp option{background:#0f1a33;color:#e6edf7}:root[data-tema="claro"] select.inp option{background:#fff;color:#0b1f4b}
+
+/* Aviso de versión / instalar en celular: ancho completo bajo la barra superior, texto y botón bien repartidos */
+@media (max-width:900px), (orientation:landscape) and (max-height:520px){
+  .aviso-version{left:10px;right:10px;top:calc(66px + env(safe-area-inset-top));transform:none;max-width:none;gap:10px;padding:10px 8px 10px 14px;font-size:14px;line-height:1.3;animation:avisoCel .4s both}
+  .aviso-version span{min-width:0}.aviso-version .btn{flex:none;padding:8px 12px;font-size:13.5px}.aviso-version .x{flex:none;padding:0 4px}
+  @keyframes avisoCel{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
+}
+@media (orientation:landscape) and (max-height:520px) and (min-width:560px){
+  .aviso-version{left:auto;right:14px;width:min(520px,60vw)}
+}
+
+/* Menú ☰ (celular en horizontal): los módulos se ocultan y se abren desde el ícono, como en Control Sal */
+.superior .menu-btn{display:none}
+.velo-menu{display:none}
+@media (orientation:landscape) and (max-height:520px){
+  .lateral{display:none}
+  #vista{margin-left:0;padding:70px 18px 24px calc(18px + env(safe-area-inset-left))}
+  .superior{display:flex;position:fixed;top:0;left:0;right:0;z-index:20;align-items:center;gap:10px;padding:8px calc(14px + env(safe-area-inset-right)) 8px calc(14px + env(safe-area-inset-left));background:rgba(5,11,24,.86);backdrop-filter:blur(16px);border-bottom:1px solid var(--linea)}
+  .superior img{width:30px;height:30px;border-radius:8px;background:#fff;padding:3px}.superior b{flex:1}
+  .superior .menu-btn{display:inline-flex;font-size:20px}
+  .inferior{display:none!important}
+  .decision{bottom:12px}.toast{bottom:24px}
+  body.menu-abierto .lateral{display:flex;width:270px;padding:18px 14px calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));overflow-y:auto;z-index:60;background:#060d1d;box-shadow:20px 0 60px rgba(0,0,0,.55);animation:menuEntra .25s both}
+  body.menu-abierto .velo-menu{display:block;position:fixed;inset:0;z-index:55;background:rgba(2,6,23,.55);backdrop-filter:blur(2px)}
+  @keyframes menuEntra{from{transform:translateX(-100%)}to{transform:none}}
+}
+:root[data-tema="claro"] body.menu-abierto .lateral{background:#fff}
