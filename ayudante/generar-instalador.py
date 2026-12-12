@@ -1,0 +1,27 @@
+# Genera instalar-ayudante-solicitudes.cmd a partir de solicitudestp-copiar.ps1 (el script va incrustado en base64, en trozos cortos para cmd)
+import base64, os
+d = os.path.dirname(os.path.abspath(__file__))
+salida = os.path.join(d, '..', 'web', 'ayudante')  # el instalador se publica con la app
+ps = open(os.path.join(d, 'solicitudestp-copiar.ps1'), encoding='utf-8').read()
+b = base64.b64encode(ps.encode('utf-8-sig')).decode()
+trozos = [b[i:i + 3000] for i in range(0, len(b), 3000)]
+L = ['@echo off',
+     'rem Solicitudes TP - instala el ayudante para pegar archivos en WhatsApp (solo para tu usuario de Windows, no necesita administrador)',
+     'set "D=%LOCALAPPDATA%\SolicitudesTP"',
+     'if not exist "%D%" mkdir "%D%"',
+     'set "B=%D%\solicitudestp-copiar.b64"',
+     'type nul > "%B%"']
+L += ['>>"%B%" echo ' + t for t in trozos]
+L += ['powershell -NoProfile -ExecutionPolicy Bypass -Command "$b = (Get-Content -Raw $env:LOCALAPPDATA\SolicitudesTP\solicitudestp-copiar.b64) -replace \'\s\',\'\'; [IO.File]::WriteAllBytes($env:LOCALAPPDATA + \'\SolicitudesTP\solicitudestp-copiar.ps1\', [Convert]::FromBase64String($b))"',
+      'del "%B%"',
+      'reg add "HKCU\Software\Classes\solicitudestp-copiar" /ve /d "URL:Solicitudes TP copiar archivos" /f >nul',
+      'reg add "HKCU\Software\Classes\solicitudestp-copiar" /v "URL Protocol" /d "" /f >nul',
+      'reg add "HKCU\Software\Classes\solicitudestp-copiar\shell\open\command" /ve /d "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \\"%D%\solicitudestp-copiar.ps1\\" \\"%%1\\"" /f >nul',
+      'echo.',
+      'echo  Listo: el ayudante de Solicitudes TP quedo instalado.',
+      'echo  En la app: Exportar y compartir ^> WhatsApp ^> "Copiar y pegar en WhatsApp".',
+      'echo  Haz clic en el chat de WhatsApp y el archivo se pega solo.',
+      'echo.',
+      'pause']
+open(os.path.join(salida, 'instalar-ayudante-solicitudes.cmd'), 'wb').write(('\r\n'.join(L) + '\r\n').encode('ascii'))
+print(len(trozos), 'trozos')

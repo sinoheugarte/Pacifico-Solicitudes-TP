@@ -1,6 +1,6 @@
 // Exportación y envío de reportes: Excel, PowerPoint, PDF y HTML; compartir por correo y WhatsApp.
 // Un "reporte" es { titulo, subtitulo, kpis: [[etiqueta, valor]], graficos: [canvas], tabla: { cols, filas } }.
-import { state, esc, toast, modal, descargarBlob, archivoSeguro, ahoraTxt, aBase64, graficosActivos, esNativa } from './core.js?v=__V__';
+import { state, esc, toast, modal, descargarBlob, archivoSeguro, ahoraTxt, aBase64, graficosActivos, esNativa, pill } from './core.js?v=__V__';
 import * as G from './graph.js?v=__V__';
 
 const AZUL = '0B1F4B', CIAN = '0284C7';
@@ -94,20 +94,103 @@ export async function pdf(rep) {
   return { blob: d.output('blob'), nombre: nombreArchivo(rep, 'pdf') };
 }
 
-/* ------------------------------ HTML ------------------------------ */
+/* ------------------------------ HTML ------------------------------
+   Reporte autónomo con el mismo aspecto de la app (como en Control Sal): selector de tema claro/oscuro,
+   gráficos interactivos (Chart.js incluido en el archivo, funciona sin internet), tabla con búsqueda,
+   filtros por columna y orden por encabezado, y la vista de la ventana cuando aplica (calendario del Panel,
+   detalle de la solicitud). */
+const recursos = {};
+async function recurso(url) {
+  if (!recursos[url]) recursos[url] = fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => '');
+  return recursos[url];
+}
+/** Configuración serializable de un gráfico en pantalla (sin funciones ni degradados). */
+function configGrafico(cv) {
+  const ch = window.Chart?.getChart?.(cv);
+  if (!ch) return null;
+  const limpio = (o) => JSON.parse(JSON.stringify(o, (k, v) => (typeof v === 'function' ? undefined : v && typeof v === 'object' && !Array.isArray(v) && v.constructor && /Gradient|Pattern/.test(v.constructor.name) ? '#38bdf8' : v)));
+  try {
+    const data = limpio(ch.config.data);
+    data.datasets.forEach((d) => { ['backgroundColor', 'borderColor'].forEach((k) => { if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k])) d[k] = '#38bdf8'; }); });
+    return { titulo: cv.dataset.titulo || '', type: ch.config.type, data, options: limpio(ch.config.options || {}) };
+  } catch { return null; }
+}
+const SCRIPT_REP = String.raw`(function(){
+var R=document.documentElement;
+function tema(t){if(t==='claro')R.setAttribute('data-tema','claro');else R.removeAttribute('data-tema');var b=document.getElementById('bTema');if(b)b.innerHTML=t==='claro'?'🌙 Modo oscuro':'☀️ Modo claro';try{localStorage.setItem('pst_tema_rep',t)}catch(e){}pintar()}
+var css=function(v){return getComputedStyle(R).getPropertyValue(v).trim()};
+var charts=[];
+function pintar(){if(!window.Chart)return;charts.forEach(function(c){c.destroy()});charts=[];
+ Chart.defaults.color=css('--txt2')||'#9fb0d6';Chart.defaults.borderColor=css('--linea')||'rgba(148,163,184,.14)';Chart.defaults.font.family='Inter, system-ui, sans-serif';
+ (window.__GRAFICOS||[]).forEach(function(g,i){var cv=document.getElementById('rg'+i);if(!cv)return;var o=g.options||{};o.responsive=true;o.maintainAspectRatio=false;o.animation={duration:600};
+  charts.push(new Chart(cv,{type:g.type,data:JSON.parse(JSON.stringify(g.data)),options:o}))})}
+document.getElementById('bTema').addEventListener('click',function(){tema(R.getAttribute('data-tema')==='claro'?'oscuro':'claro')});
+var t0='oscuro';try{t0=localStorage.getItem('pst_tema_rep')||document.body.getAttribute('data-t0')}catch(e){t0=document.body.getAttribute('data-t0')}
+tema(t0);
+// Tablas: búsqueda, filtros por columna y orden por encabezado
+function num(t){var s=t.replace(/[^0-9,.\-]/g,'');if(!/\d/.test(s))return null;var n=parseFloat(s.replace(/,/g,''));return isNaN(n)?null:n}
+function fecha(t){var m=t.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);return m?(+m[3])*1e8+(+m[2])*1e6+(+m[1])*1e4+(m[4]?(+m[4])*100+(+m[5]):0):null}
+var esNum=/^[\s\d.,\-%]+$/;
+document.querySelectorAll('.rep-tabla table').forEach(function(t){
+ var tb=t.tBodies[0],head=t.tHead&&t.tHead.rows[0];if(!tb||!head)return;var filas=[].slice.call(tb.rows),ncol=head.cells.length,fv=[];
+ var bar=document.createElement('div');bar.className='rf-bar';bar.innerHTML='<input type="search" placeholder="🔎 Buscar en la tabla…"><button type="button">Filtros por columna</button><span class="rf-n"></span>';
+ t.parentNode.parentNode.insertBefore(bar,t.parentNode);
+ var q=bar.querySelector('input'),btn=bar.querySelector('button'),cnt=bar.querySelector('.rf-n');
+ var fr=document.createElement('tr');fr.className='rf-fil';fr.hidden=true;
+ for(var i=0;i<ncol;i++){var th=document.createElement('th'),inp=document.createElement('input');inp.placeholder='Filtrar';inp.setAttribute('data-c',i);th.appendChild(inp);fr.appendChild(th);fv.push('')}
+ t.tHead.appendChild(fr);
+ function txt(r,i){var c=r.cells[i];return c?c.textContent.trim():''}
+ function aplicar(){var s=q.value.trim().toLowerCase(),v=0;filas.forEach(function(r){var ok=!s||r.textContent.toLowerCase().indexOf(s)>=0;for(var i=0;ok&&i<ncol;i++){if(fv[i]&&txt(r,i).toLowerCase().indexOf(fv[i])<0)ok=false}r.style.display=ok?'':'none';if(ok)v++});cnt.textContent=v+' de '+filas.length+' filas'}
+ q.addEventListener('input',aplicar);
+ fr.addEventListener('input',function(e){var c=e.target.getAttribute('data-c');if(c==null)return;fv[c]=e.target.value.trim().toLowerCase();aplicar()});
+ btn.addEventListener('click',function(){fr.hidden=!fr.hidden;btn.className=fr.hidden?'':'on';if(fr.hidden){for(var i=0;i<ncol;i++)fv[i]='';fr.querySelectorAll('input').forEach(function(x){x.value=''});aplicar()}});
+ [].forEach.call(head.cells,function(th,i){var dir=0;th.style.cursor='pointer';th.title='Ordenar';th.addEventListener('click',function(){dir=dir===1?-1:1;[].forEach.call(head.cells,function(o){o.removeAttribute('data-ord')});th.setAttribute('data-ord',dir>0?'▲':'▼');
+  filas.sort(function(a,b){var x=txt(a,i),y=txt(b,i),fx=fecha(x),fy=fecha(y);if(fx!=null&&fy!=null)return(fx-fy)*dir;var nx=num(x),ny=num(y);if(nx!=null&&ny!=null&&esNum.test(x)&&esNum.test(y))return(nx-ny)*dir;return x.localeCompare(y,'es',{numeric:true})*dir});
+  filas.forEach(function(r){tb.appendChild(r)})})});
+ aplicar()});
+})();`;
+
 export async function html(rep) {
-  const kp = (rep.kpis || []).map(([k, v]) => `<div class="k"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
-  const gr = (rep.graficos || []).map((cv) => `<figure><figcaption>${esc(cv.dataset.titulo || '')}</figcaption><img src="${imagenGrafico(cv)}" alt=""></figure>`).join('');
-  const tb = `<table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.map((f) => `<tr>${f.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  const doc = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(rep.titulo)}</title>
-<style>body{margin:0;font-family:Inter,"Segoe UI",Arial,sans-serif;background:#f1f5f9;color:#0f172a}header{background:linear-gradient(120deg,#0b1f4b,#0369a1);color:#fff;padding:28px 32px}
-header h1{margin:0;font-size:26px}header p{margin:6px 0 0;color:#bae6fd}main{max-width:1200px;margin:0 auto;padding:24px}.ks{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
-.k{background:#fff;border-radius:14px;padding:16px;box-shadow:0 4px 14px rgba(15,23,42,.06)}.k b{display:block;font-size:26px;color:#0284c7}.k span{color:#475569;font-size:13px}
-.gs{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin:18px 0}figure{margin:0;background:#fff;border-radius:14px;padding:14px;box-shadow:0 4px 14px rgba(15,23,42,.06)}
-figcaption{font-weight:700;margin-bottom:8px}figure img{width:100%}.t{overflow:auto;background:#fff;border-radius:14px;box-shadow:0 4px 14px rgba(15,23,42,.06)}
-table{border-collapse:collapse;width:100%;font-size:12.5px}th{background:#0284c7;color:#fff;text-align:left;padding:8px;position:sticky;top:0}td{padding:7px 8px;border-bottom:1px solid #e2e8f0}tr:nth-child(even) td{background:#f8fafc}
-footer{text-align:center;color:#64748b;font-size:12px;padding:20px}</style></head><body><header><h1>${esc(rep.titulo)}</h1><p>${esc(rep.subtitulo || '')} · Generado ${esc(ahoraTxt())}</p></header>
-<main><div class="ks">${kp}</div><div class="gs">${gr}</div><div class="t">${tb}</div></main><footer>Solicitudes de Transporte · Pacífico Transportation S.A.C.</footer></body></html>`;
+  const [cssApp, chartJs] = await Promise.all([recurso('css/app.css'), recurso('vendor/chart.umd.js')]);
+  const graf = (rep.graficos || []).map(configGrafico).filter(Boolean);
+  const kp = (rep.kpis || []).map(([k, v]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+  const iEst = rep.tabla.cols.indexOf('Estado');
+  const tb = `<div class="rep-tabla"><div class="tabla"><table><thead><tr>${rep.tabla.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rep.tabla.filas.map((f) => `<tr>${f.map((v, i) => `<td>${i === iEst && v ? pill(String(v)) : esc(v ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  const tema0 = document.documentElement.dataset.tema === 'claro' ? 'claro' : 'oscuro';
+  const doc = `<!DOCTYPE html><html lang="es"${tema0 === 'claro' ? ' data-tema="claro"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(rep.titulo)}</title>
+<style>${cssApp}
+*,*::before,*::after{animation:none!important}
+body{padding:0}.rep-doc{max-width:1500px;margin:0 auto;padding:22px 24px 30px}
+.rep-h{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px;padding:18px 22px;border-radius:18px;background:linear-gradient(120deg,#0b1f4b,#0369a1 60%,#4f46e5);color:#fff;box-shadow:var(--sombra)}
+.rep-h h1{margin:0;font-size:24px}.rep-h small{display:block;margin-top:4px;opacity:.85}
+#bTema{margin-left:auto;font:inherit;font-size:13.5px;font-weight:700;color:#fff;cursor:pointer;border:0;padding:9px 16px;border-radius:999px;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+#bTema:hover{background:rgba(255,255,255,.3)}
+.rep-sec{margin:18px 0}.rep-sec>h2{font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin:0 0 10px}
+.rep-graf{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}.rep-graf .g h3{margin:0 0 8px;font-size:14px}
+.rep-tabla .tabla{max-height:75vh}
+.rf-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.rf-bar input{flex:1 1 220px;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid var(--linea);background:var(--card);color:var(--txt);font:inherit;font-size:13px}
+.rf-bar button{font:inherit;font-size:12.5px;font-weight:700;padding:8px 12px;border-radius:10px;border:1px solid var(--linea);background:var(--card2);color:var(--txt);cursor:pointer}
+.rf-bar button.on{background:rgba(56,189,248,.16);color:var(--acc);border-color:var(--acc)}.rf-n{color:var(--txt2);font-size:12px;margin-left:auto}
+.rf-fil input{width:100%;min-width:70px;padding:5px 8px;font:inherit;font-size:12px;border:1px solid var(--linea);border-radius:7px;background:var(--card);color:var(--txt)}
+th[data-ord]::after{content:' ' attr(data-ord);font-size:10px}
+.rep-vista .decision,.rep-vista .btn,.rep-vista .volver,.rep-vista [data-exp]{display:none!important}
+.rep-vista .pnl-tabla{max-height:none}
+.rep-f{margin-top:22px;color:var(--txt2);font-size:12px;text-align:center}
+.kpi b{overflow-wrap:anywhere}.kpis.chico .kpi b{font-size:20px}
+@media(max-width:700px){.rep-doc{padding:12px}.rep-graf{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
+@media print{#bTema,.rf-bar,.rf-fil{display:none!important}}
+</style></head><body data-t0="${tema0}"><div class="rep-doc">
+<header class="rep-h"><div><h1>${esc(rep.titulo)}</h1><small>${esc(rep.subtitulo || '')} · Generado ${esc(ahoraTxt())} · Pacífico Transportation S.A.C.</small></div><button id="bTema" type="button">☀️ Modo claro</button></header>
+${kp ? `<div class="kpis chico">${kp}</div>` : ''}
+${rep.vista ? `<section class="rep-sec rep-vista">${rep.vista}</section>` : ''}
+${graf.length ? `<section class="rep-sec"><h2>Gráficos</h2><div class="rep-graf">${graf.map((g, i) => `<div class="g"><h3>${esc(g.titulo)}</h3><div class="gc"><canvas id="rg${i}"></canvas></div></div>`).join('')}</div></section>` : ''}
+<section class="rep-sec"><h2>Detalle</h2>${tb}</section>
+<div class="rep-f">Solicitudes de Transporte · Pacífico Transportation S.A.C. — reporte de solo lectura</div></div>
+<script>${chartJs.replace(/<\/script/gi, '<\\/script')}</script>
+<script>window.__GRAFICOS=${JSON.stringify(graf).replace(/</g, '\\u003c')};</script>
+<script>${SCRIPT_REP}</script></body></html>`;
   return { blob: new Blob([doc], { type: 'text/html;charset=utf-8' }), nombre: nombreArchivo(rep, 'html') };
 }
 
@@ -141,19 +224,38 @@ async function whatsapp(rep, formato, m) {
   const f = new File([arch.blob], arch.nombre, { type: arch.blob.type });
   let puede = false; try { puede = !pc() && !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
   if (puede) { await copiar(texto); try { await navigator.share({ files: [f], title: rep.titulo }); } catch { /* cancelado */ } return; }
-  // PC: panel para arrastrar el archivo al chat
+  if (!pc()) { // celular cuyo navegador no comparte este tipo de archivo: se descarga y se abre el chat con el mensaje
+    descargarBlob(arch.blob, arch.nombre); abrirWa(texto);
+    toast('Se descargó el archivo: en el chat toca 📎 › Documento y elígelo de Descargas.'); return;
+  }
+  // PC (Windows): como en Kipu — copiar y pegar con el ayudante (todo tipo de archivo), arrastrar al chat o compartir de Windows
   const caja = m.querySelector('#waArr');
   const url = URL.createObjectURL(arch.blob);
   const ext = arch.nombre.split('.').pop().toUpperCase();
+  let winShare = false; try { winShare = !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
   caja.hidden = false;
-  caja.innerHTML = `<div class="wa-arr-t"><b>Listo para WhatsApp</b><span>1) Abre el chat · 2) Arrastra el archivo y suéltalo en el chat · 3) Envía</span></div>
-    <div class="wa-arr-f" draggable="true" title="Arrástralo al chat de WhatsApp"><span class="wa-grip" aria-hidden="true"></span><i>${ext === 'XLSX' ? 'XLS' : ext}</i><b>${esc(arch.nombre)}</b><small>${(arch.blob.size / 1024).toFixed(0)} KB</small></div>
-    <div class="wa-arr-b"><button class="btn" data-wa-abrir>💬 Abrir WhatsApp</button><button class="btn sec" data-wa-bajar>⬇ Descargar</button></div>
-    <p class="sutil">El mensaje con el resumen ya está copiado: pégalo en el chat con Ctrl + V. Si no puedes arrastrar, descárgalo y arrástralo desde Descargas (Ctrl + J).</p>`;
+  caja.innerHTML = `<div class="wa-arr-t"><b>${esc(arch.nombre)}</b><span>Elige cómo enviarlo por WhatsApp</span></div>
+    <button class="wa-op" data-wa-pegar><em>📋</em><span><b>Copiar y pegar en WhatsApp</b><small>Se abre WhatsApp: haz clic en el chat y el archivo se pega solo (Excel, PowerPoint, PDF o HTML). Revisa y presiona Enviar.</small></span></button>
+    <div class="wa-arr-f" draggable="true" title="Arrástralo al chat de WhatsApp"><span class="wa-grip" aria-hidden="true"></span><i>${ext === 'XLSX' ? 'XLS' : ext}</i><span class="wa-n"><b>Arrastrar al chat</b><small>Abre WhatsApp, arrastra este archivo y suéltalo en el chat · ${(arch.blob.size / 1024).toFixed(0)} KB</small></span></div>
+    <div class="wa-arr-b"><button class="btn sec" data-wa-abrir>💬 Abrir WhatsApp</button>${winShare ? '<button class="btn sec" data-wa-win>🪟 Compartir de Windows</button>' : ''}<button class="btn sec" data-wa-bajar>⬇ Descargar</button></div>
+    <div class="wa-res" hidden></div>`;
   const fila = caja.querySelector('.wa-arr-f');
   fila.addEventListener('dragstart', (e) => { e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('DownloadURL', `${arch.blob.type || 'application/octet-stream'}:${arch.nombre}:${url}`); });
   caja.querySelector('[data-wa-abrir]').onclick = () => abrirWa(texto);
   caja.querySelector('[data-wa-bajar]').onclick = () => descargarBlob(arch.blob, arch.nombre);
+  caja.querySelector('[data-wa-win]')?.addEventListener('click', async () => { await copiar(texto); try { await navigator.share({ files: [f], title: rep.titulo }); } catch { /* cancelado */ } });
+  caja.querySelector('[data-wa-pegar]').onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      descargarBlob(arch.blob, arch.nombre);
+      await new Promise((r) => setTimeout(r, 700));
+      location.href = `solicitudestp-copiar:?f=${encodeURIComponent(arch.nombre)}&t=${encodeURIComponent(texto)}`;
+      const res = caja.querySelector('.wa-res'); res.hidden = false;
+      res.innerHTML = `<b>Archivo copiado</b><p>Se abre WhatsApp: haz clic en el chat y el archivo se pega solo; presiona <b>Enviar</b>. Puedes hacer clic en otros chats para enviárselo también. (Si no se pega, presiona <b>Ctrl + V</b>.)</p>
+        <p class="sutil">¿No se abrió WhatsApp o no pega nada? Instala una sola vez el <b>ayudante de Solicitudes TP para Windows</b>: descárgalo, ábrelo con doble clic (si Windows avisa, elige <i>Más información › Ejecutar de todas formas</i>) y vuelve a intentarlo. La primera vez el navegador preguntará si abre el ayudante: marca <i>Permitir siempre</i>.</p>
+        <a class="btn sec" href="ayudante/instalar-ayudante-solicitudes.cmd" download="instalar-ayudante-solicitudes.cmd">⬇ Descargar el ayudante</a>`;
+    } finally { b.disabled = false; }
+  };
   await copiar(texto);
   caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
