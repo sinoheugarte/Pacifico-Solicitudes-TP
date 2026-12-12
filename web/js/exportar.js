@@ -222,6 +222,20 @@ async function compartirSistema(f, rep, texto) {
   }
 }
 
+/* Ayudante de Windows: el número de versión va en el protocolo (debe coincidir con VER de ayudante/generar-instalador.py) */
+const AYUDANTE = 'solicitudestp-copiar2';
+/** Llama al ayudante y espera hasta 8 s a que Windows lo abra (la ventana pierde el foco). true = respondió. */
+function abrirAyudante(url) {
+  return new Promise((ok) => {
+    let listo = false;
+    const fin = (v) => { if (listo) return; listo = true; removeEventListener('blur', si); document.removeEventListener('visibilitychange', vis); clearTimeout(t); ok(v); };
+    const si = () => fin(true), vis = () => { if (document.hidden) fin(true); };
+    addEventListener('blur', si); document.addEventListener('visibilitychange', vis);
+    const t = setTimeout(() => fin(false), 8000);
+    location.href = url;
+  });
+}
+
 async function whatsapp(rep, formato, m) {
   const texto = textoResumen(rep);
   if (!formato) { abrirWa(texto); return; }
@@ -261,14 +275,21 @@ async function whatsapp(rep, formato, m) {
   caja.querySelector('[data-wa-bajar]').onclick = () => descargarBlob(arch.blob, arch.nombre);
   caja.querySelector('[data-wa-pegar]').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
+    const res = caja.querySelector('.wa-res');
     try {
       descargarBlob(arch.blob, arch.nombre);
       await new Promise((r) => setTimeout(r, 700));
-      location.href = `solicitudestp-copiar:?f=${encodeURIComponent(arch.nombre)}&t=${encodeURIComponent(texto)}`;
-      const res = caja.querySelector('.wa-res'); res.hidden = false;
-      res.innerHTML = `<b>Archivo copiado</b><p>Se abre WhatsApp: haz clic en el chat y el archivo se pega solo con el mensaje del resumen; presiona <b>Enviar</b>. Puedes hacer clic en otros chats para enviárselo también. (Si no se pega, presiona <b>Ctrl + V</b>.)</p>
-        <p class="sutil">¿No se abrió WhatsApp o no pega nada? Instala una sola vez el <b>ayudante de Solicitudes TP para Windows</b>: descárgalo, ábrelo con doble clic (si Windows avisa, elige <i>Más información › Ejecutar de todas formas</i>) y vuelve a intentarlo. La primera vez el navegador preguntará si abre el ayudante: marca <i>Permitir siempre</i>.</p>
-        <a class="btn sec" href="ayudante/instalar-ayudante-solicitudes.cmd" download="instalar-ayudante-solicitudes.cmd">⬇ Descargar el ayudante</a>`;
+      res.hidden = false;
+      res.innerHTML = `<b>Archivo copiado</b><p>Se abre WhatsApp: haz clic en el chat y el archivo se pega solo con el mensaje del resumen; presiona <b>Enviar</b>. Puedes hacer clic en otros chats para enviárselo también. (Si no se pega, presiona <b>Ctrl + V</b>.)</p>`;
+      // ¿Respondió el ayudante? Si está instalado, Windows abre WhatsApp y esta ventana pierde el foco. Si no hay
+      // respuesta, falta instalarlo o actualizarlo (cada versión usa su propio protocolo): recién ahí se muestra el aviso.
+      const respondio = await abrirAyudante(`${AYUDANTE}:?f=${encodeURIComponent(arch.nombre)}&t=${encodeURIComponent(texto)}`);
+      if (respondio) { try { localStorage.setItem('pst_ayudante', AYUDANTE); } catch { /* */ } return; }
+      const tenia = (() => { try { return localStorage.getItem('pst_ayudante'); } catch { return null; } })();
+      res.insertAdjacentHTML('beforeend', `<div class="wa-inst"><p>${tenia && tenia !== AYUDANTE ? '<b>Hay una versión nueva del ayudante.</b> Instálala para seguir pegando los archivos.' : tenia ? '<b>El ayudante no respondió</b>: puede que se haya desinstalado.' : '<b>Falta instalar el ayudante de Solicitudes TP para Windows</b> (una sola vez).'}
+        Descárgalo, ábrelo con doble clic (si Windows avisa, elige <i>Más información › Ejecutar de todas formas</i>) y vuelve a pulsar <b>Copiar y pegar en WhatsApp</b>. La primera vez el navegador preguntará si abre el ayudante: marca <i>Permitir siempre</i>.</p>
+        <a class="btn sec" href="ayudante/instalar-ayudante-solicitudes.cmd" download="instalar-ayudante-solicitudes.cmd">⬇ Descargar el ayudante</a></div>`);
+      try { localStorage.removeItem('pst_ayudante'); } catch { /* */ }
     } finally { b.disabled = false; }
   };
   await copiar(texto);

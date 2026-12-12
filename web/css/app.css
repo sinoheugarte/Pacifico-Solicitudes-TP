@@ -435,3 +435,4 @@ a.ir-orden{color:#38bdf8;font-weight:800;text-decoration:none;border-bottom:1px 
 .pr-b i{position:absolute;inset:0 auto 0 0;width:40%;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#818cf8);animation:prMov 1.3s ease-in-out infinite}
 .pr-f.ok span{color:var(--ok)}.pr-f.ok .pr-b i{width:100%;animation:none;background:var(--ok)}
 @keyframes prMov{0%{left:-40%}100%{left:100%}}
+.wa-inst{display:grid;gap:8px;margin-top:6px;padding-top:8px;border-top:1px solid var(--linea)}.wa-inst p{margin:0;font-size:12.5px;line-height:1.45;color:var(--txt2)}

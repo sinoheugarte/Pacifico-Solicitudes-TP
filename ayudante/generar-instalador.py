@@ -1,3 +1,5 @@
+# Versión del ayudante: el número va en el nombre del protocolo; si cambia, la app detecta que falta actualizar
+VER = '2'
 # Genera instalar-ayudante-solicitudes.cmd a partir de solicitudestp-copiar.ps1 (el script va incrustado en base64, en trozos cortos para cmd)
 import base64, os
 d = os.path.dirname(os.path.abspath(__file__))
@@ -14,11 +16,12 @@ L = ['@echo off',
 L += ['>>"%B%" echo ' + t for t in trozos]
 L += ['powershell -NoProfile -ExecutionPolicy Bypass -Command "$b = (Get-Content -Raw $env:LOCALAPPDATA\SolicitudesTP\solicitudestp-copiar.b64) -replace \'\s\',\'\'; [IO.File]::WriteAllBytes($env:LOCALAPPDATA + \'\SolicitudesTP\solicitudestp-copiar.ps1\', [Convert]::FromBase64String($b))"',
       'del "%B%"',
-      'reg add "HKCU\Software\Classes\solicitudestp-copiar" /ve /d "URL:Solicitudes TP copiar archivos" /f >nul',
-      'reg add "HKCU\Software\Classes\solicitudestp-copiar" /v "URL Protocol" /d "" /f >nul',
+      'reg delete "HKCU\Software\Classes\solicitudestp-copiar" /f >nul 2>&1',
+      'reg add "HKCU\Software\Classes\solicitudestp-copiar' + VER + '" /ve /d "URL:Solicitudes TP copiar archivos" /f >nul',
+      'reg add "HKCU\Software\Classes\solicitudestp-copiar' + VER + '" /v "URL Protocol" /d "" /f >nul',
       # Lanzador invisible (wscript): con Windows Terminal, -WindowStyle Hidden no ocultaba la consola
       '>"%D%\\solicitudestp-copiar.vbs" echo CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File ""%D%\\solicitudestp-copiar.ps1"" """ ^& WScript.Arguments(0) ^& """", 0, False',
-      'reg add "HKCU\\Software\\Classes\\solicitudestp-copiar\\shell\\open\\command" /ve /d "wscript.exe \\"%D%\\solicitudestp-copiar.vbs\\" \\"%%1\\"" /f >nul',
+      'reg add "HKCU\\Software\\Classes\\solicitudestp-copiar' + VER + '\\shell\\open\\command" /ve /d "wscript.exe \\"%D%\\solicitudestp-copiar.vbs\\" \\"%%1\\"" /f >nul',
       'echo.',
       'echo  Listo: el ayudante de Solicitudes TP quedo instalado.',
       'echo  En la app: Exportar y compartir ^> WhatsApp ^> "Copiar y pegar en WhatsApp".',

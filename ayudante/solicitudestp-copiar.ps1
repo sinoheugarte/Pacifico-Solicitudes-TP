@@ -3,7 +3,7 @@
 # Solo lee la carpeta Descargas; no envía nada a internet.
 param([string]$u = '')
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$q = $u -replace '^solicitudestp-copiar:/*\??', ''
+$q = $u -replace '^solicitudestp-copiar\d*:/*\??', ''
 $nombres = @(); $texto = ''; $nums = @()
 foreach ($kv in ($q -split '&')) {
   $i = $kv.IndexOf('='); if ($i -lt 1) { continue }
