@@ -15,33 +15,60 @@ const valor = (s, k) => {
 };
 
 /* ================================ BANDEJA ================================ */
-let filtro = { tab: 'POR REVISAR', q: '' };
+// Rango de fechas de la Bandeja: vacío = todas las fechas (por defecto). Se mantiene al cambiar de pestaña.
+let filtro = { tab: 'POR REVISAR', q: '', campo: 'fechaServ', de: '', a: '' };
+const diaRel = (n) => { const h = new Date(); return isoDia(new Date(h.getFullYear(), h.getMonth(), h.getDate() + n)); };
+const enRangoBandeja = (s) => {
+  if (!filtro.de && !filtro.a) return true;
+  const d = s[filtro.campo]; if (!d) return false;
+  const k = isoDia(d);
+  return (!filtro.de || k >= filtro.de) && (!filtro.a || k <= filtro.a);
+};
 export function bandeja(params) {
   if (params.get('tab')) filtro.tab = params.get('tab');
-  const m = metricas(state.solicitudes);
+  const base = state.solicitudes.filter(enRangoBandeja);
+  const m = metricas(base);
+  const conRango = filtro.de || filtro.a;
   const TABS = [['POR REVISAR', 'Por aprobar', m.pendientes], ['APROBADA', 'Por asignar', m.porAsignar], ['ENVIADO', 'Enviadas', m.enviadas], ['RECHAZADA', 'Rechazadas', m.rechazadas], ['TODAS', 'Todas', m.total]];
   vista().innerHTML = `
     <section class="hero"><div><h1>Bandeja de solicitudes</h1><p>Actualizado ${fechaHora(state.cargado)}${state.demo ? ' · <b class="demo">Modo demostración</b>' : ''}</p></div>
       <div class="hero-k"><div><b>${m.pendientes}</b><span>Por aprobar</span></div><div><b>${m.porAsignar}</b><span>Por asignar</span></div><div><b>${horasTxt(m.tAprob)}</b><span>T. prom. aprobación</span></div></div></section>
     <div class="tabs">${TABS.map(([k, t, n]) => `<button class="tab${filtro.tab === k ? ' on' : ''}" data-tab="${k}">${t}<i>${n}</i></button>`).join('')}</div>
     <div class="barra"><input class="inp busca" placeholder="🔎  Buscar por orden, cliente, mercancía, solicitante…" value="${esc(filtro.q)}"><button class="btn sec" data-exp>⇪ Exportar</button></div>
+    <div class="barra fechas-b">
+      <label class="rng">Fecha de<select class="inp" id="bCampo"><option value="fechaServ"${filtro.campo === 'fechaServ' ? ' selected' : ''}>servicio</option><option value="fechaSol"${filtro.campo === 'fechaSol' ? ' selected' : ''}>solicitud</option></select></label>
+      <label class="rng">Desde<input class="inp" type="date" id="bDe" value="${filtro.de}"></label>
+      <label class="rng">Hasta<input class="inp" type="date" id="bA" value="${filtro.a}"></label>
+      <div class="pres">${[['hoy', 'Hoy', 0, 0], ['man', 'Mañana', 1, 1], ['7', '7 días', 0, 6], ['30', '30 días', 0, 29]].map(([k, t, a, b]) => `<button class="chip${filtro.de === diaRel(a) && filtro.a === diaRel(b) ? ' on' : ''}" data-pre="${k}">${t}</button>`).join('')}<button class="chip${conRango ? '' : ' on'}" data-pre="todo">Todas las fechas</button></div>
+      ${conRango ? `<span class="rng-info">Mostrando ${base.length} de ${state.solicitudes.length}</span>` : ''}
+    </div>
     <div class="lista"></div>`;
   const pintar = () => {
     const q = filtro.q.toLowerCase();
-    const l = state.solicitudes.filter((s) => (filtro.tab === 'TODAS' || s.estado === filtro.tab) && (!q || [s.orden, s.cliente, s.mercancia, s.solicitante, s.tipoCarga].join(' ').toLowerCase().includes(q)));
+    const l = base.filter((s) => (filtro.tab === 'TODAS' || s.estado === filtro.tab) && (!q || [s.orden, s.cliente, s.mercancia, s.solicitante, s.tipoCarga].join(' ').toLowerCase().includes(q)));
     $('.lista').innerHTML = l.length ? l.map((s, i) => `
       <a class="item" href="#/solicitud?id=${s.id}" style="animation-delay:${Math.min(i, 12) * 35}ms">
         <div class="item-a"><b>N° Orden ${esc(s.orden)}</b>${pill(s.estado)}</div>
         <div class="item-c">${esc(s.cliente)} · ${esc(s.tipoCarga)}</div>
         <div class="item-m"><span>🗓 ${fecha(s.fechaServ)} · ${esc(s.horario)}</span><span>👤 ${esc(s.solicitante)}</span>
         ${s.transportistas.length ? `<span>🚚 ${esc(s.transportistas.join(', '))}</span>` : s.decididoPor ? `<span>✔ ${esc(s.decididoPor)}</span>` : ''}</div></a>`).join('')
-      : '<div class="vacio">✨ No hay solicitudes en esta pestaña.</div>';
+      : `<div class="vacio">✨ No hay solicitudes en esta pestaña${conRango ? ' para el rango de fechas elegido' : ''}.</div>`;
     return l;
   };
   let actual = pintar();
   $$('.tab').forEach((b) => b.onclick = () => { filtro.tab = b.dataset.tab; bandeja(new URLSearchParams()); });
   $('.busca').oninput = (e) => { filtro.q = e.target.value; actual = pintar(); };
-  $('[data-exp]').onclick = () => X.menu({ titulo: 'Bandeja de solicitudes', subtitulo: TABS.find((t) => t[0] === filtro.tab)[1], kpis: [['Solicitudes', actual.length]], graficos: [], tabla: tablaSolicitudes(actual) });
+  const rehacer = () => bandeja(new URLSearchParams());
+  $('#bCampo').onchange = (e) => { filtro.campo = e.target.value; rehacer(); };
+  $('#bDe').onchange = (e) => { filtro.de = e.target.value; if (filtro.a && filtro.de > filtro.a) filtro.a = filtro.de; rehacer(); };
+  $('#bA').onchange = (e) => { filtro.a = e.target.value; if (filtro.de && filtro.a < filtro.de) filtro.de = filtro.a; rehacer(); };
+  $$('[data-pre]').forEach((b) => b.onclick = () => {
+    const h = new Date(), d = (n) => isoDia(new Date(h.getFullYear(), h.getMonth(), h.getDate() + n));
+    ({ hoy: () => { filtro.de = filtro.a = d(0); }, man: () => { filtro.de = filtro.a = d(1); },
+      7: () => { filtro.de = d(0); filtro.a = d(6); }, 30: () => { filtro.de = d(0); filtro.a = d(29); }, todo: () => { filtro.de = filtro.a = ''; } })[b.dataset.pre]();
+    rehacer();
+  });
+  $('[data-exp]').onclick = () => X.menu({ titulo: 'Bandeja de solicitudes', subtitulo: `${TABS.find((t) => t[0] === filtro.tab)[1]}${conRango ? ` · ${filtro.campo === 'fechaServ' ? 'servicio' : 'solicitud'} ${filtro.de ? fecha(new Date(`${filtro.de}T00:00`)) : '…'} – ${filtro.a ? fecha(new Date(`${filtro.a}T00:00`)) : '…'}` : ''}`, kpis: [['Solicitudes', actual.length]], graficos: [], tabla: tablaSolicitudes(actual) });
 }
 export const tablaSolicitudes = (l) => ({
   cols: ['ID', 'Fecha solicitud', 'N° Orden', 'Cliente', 'Tipo de carga', 'Fecha servicio', 'Horario', 'Solicitante', 'Estado', 'Decidido por', 'Fecha decisión', 'Motivo', 'Transportista(s)', 'Fecha envío', 'Asignado por'],
