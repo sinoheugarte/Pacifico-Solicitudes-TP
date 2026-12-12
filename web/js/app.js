@@ -55,7 +55,7 @@ window.addEventListener('online', revisarVersion);
 
 function marco() {
   root().innerHTML = `
-    <aside class="lateral"><div class="marca"><img src="img/logo.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div></div>
+    <aside class="lateral"><div class="marca"><img src="img/logo.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div><button type="button" class="cerrar-menu" data-menu-x aria-label="Cerrar menú">✕</button></div>
       <nav>${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>
       <button class="btn sec actualizar" data-recargar title="Volver a leer el Excel"><span>⟳</span> Actualizar datos</button>
       ${instalada() ? '' : '<button class="btn sec actualizar b-instalar" title="Instalar como aplicación en este equipo"><span>📲</span> Instalar app</button>'}
@@ -65,9 +65,19 @@ function marco() {
     <main id="vista"></main>
     <div class="velo-menu" data-velo></div>
     <nav class="inferior">${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
+  // Menú lateral (teléfono en horizontal): ☰ abre; ✕, toque en la zona oscura, deslizar a la izquierda, Esc o "Atrás" cierran
   $('[data-menu]').onclick = () => document.body.classList.toggle('menu-abierto');
+  $('[data-menu-x]').onclick = cerrarMenu;
   $('[data-velo]').onclick = cerrarMenu;
-  $$('.lateral a, .lateral button').forEach((a) => a.addEventListener('click', () => setTimeout(cerrarMenu, 120)));
+  $$('.lateral a, .lateral [data-recargar]').forEach((a) => a.addEventListener('click', () => setTimeout(cerrarMenu, 120)));
+  let x0 = null, y0 = null;
+  const lat = $('.lateral');
+  lat.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  lat.addEventListener('touchend', (e) => {
+    const dx = x0 == null ? 0 : x0 - e.changedTouches[0].clientX, dy = y0 == null ? 0 : Math.abs(e.changedTouches[0].clientY - y0);
+    if (dx > 50 && dx > dy) cerrarMenu(); x0 = y0 = null;
+  }, { passive: true });
+  $('[data-velo]').addEventListener('touchend', cerrarMenu, { passive: true });
   $$('[data-recargar]').forEach((b) => { b.onclick = async () => {
     b.classList.add('girando'); b.disabled = true;
     try { await recargar(); navegar(); } finally { b.classList.remove('girando'); b.disabled = false; }
@@ -141,6 +151,7 @@ async function entrar(demo) {
 
 window.addEventListener('hashchange', navegar);
 function cerrarMenu() { document.body.classList.remove('menu-abierto'); }
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenu(); });
 
 /* Botón "atrás" de Android (APK): lo llama MainActivity. Devuelve true si la app lo resolvió;
    false = estamos en la Bandeja sin nada abierto → Android minimiza la app. */
