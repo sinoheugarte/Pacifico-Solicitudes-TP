@@ -18,6 +18,19 @@ const valor = (s, k) => {
 // Rango de fechas de la Bandeja: vacío = todas las fechas (por defecto). Se mantiene al cambiar de pestaña.
 let filtro = { tab: 'POR REVISAR', q: '', campo: 'fechaServ', de: '', a: '' };
 const diaRel = (n) => { const h = new Date(); return isoDia(new Date(h.getFullYear(), h.getMonth(), h.getDate() + n)); };
+// Fechas por las que se puede filtrar en cada pestaña de la Bandeja
+const camposTab = () => {
+  const c = [['fechaServ', 'servicio'], ['fechaSol', 'solicitud']];
+  if (filtro.tab === 'APROBADA') c.push(['fechaDecision', 'aprobación']);
+  if (filtro.tab === 'ENVIADO') c.push(['fechaDecision', 'aprobación'], ['fechaEnvio', 'asignación / envío']);
+  if (filtro.tab === 'RECHAZADA') c.push(['fechaDecision', 'rechazo']);
+  if (filtro.tab === 'TODAS') c.push(['fechaDecision', 'aprobación / rechazo'], ['fechaEnvio', 'asignación / envío']);
+  return c;
+};
+// Atajos: la fecha de servicio mira hacia adelante; solicitud, aprobación y envío ya ocurrieron (miran hacia atrás)
+const atajos = () => (filtro.campo === 'fechaServ'
+  ? [['Hoy', 0, 0], ['Mañana', 1, 1], ['Próx. 7 días', 0, 6], ['Próx. 30 días', 0, 29]]
+  : [['Hoy', 0, 0], ['Ayer', -1, -1], ['Últimos 7 días', -6, 0], ['Últimos 30 días', -29, 0]]);
 const enRangoBandeja = (s) => {
   if (!filtro.de && !filtro.a) return true;
   const d = s[filtro.campo]; if (!d) return false;
@@ -26,6 +39,7 @@ const enRangoBandeja = (s) => {
 };
 export function bandeja(params) {
   if (params.get('tab')) filtro.tab = params.get('tab');
+  if (!camposTab().some(([k]) => k === filtro.campo)) filtro.campo = 'fechaServ'; // la fecha elegida no aplica a esta pestaña
   const base = state.solicitudes.filter(enRangoBandeja);
   const m = metricas(base);
   const conRango = filtro.de || filtro.a;
@@ -36,10 +50,10 @@ export function bandeja(params) {
     <div class="tabs">${TABS.map(([k, t, n]) => `<button class="tab${filtro.tab === k ? ' on' : ''}" data-tab="${k}">${t}<i>${n}</i></button>`).join('')}</div>
     <div class="barra"><input class="inp busca" placeholder="🔎  Buscar por orden, cliente, mercancía, solicitante…" value="${esc(filtro.q)}"><button class="btn sec" data-exp>⇪ Exportar</button></div>
     <div class="barra fechas-b">
-      <label class="rng">Fecha de<select class="inp" id="bCampo"><option value="fechaServ"${filtro.campo === 'fechaServ' ? ' selected' : ''}>servicio</option><option value="fechaSol"${filtro.campo === 'fechaSol' ? ' selected' : ''}>solicitud</option></select></label>
+      <label class="rng">Fecha de<select class="inp" id="bCampo">${camposTab().map(([k, t]) => `<option value="${k}"${filtro.campo === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="rng">Desde<input class="inp" type="date" id="bDe" value="${filtro.de}"></label>
       <label class="rng">Hasta<input class="inp" type="date" id="bA" value="${filtro.a}"></label>
-      <div class="pres">${[['hoy', 'Hoy', 0, 0], ['man', 'Mañana', 1, 1], ['7', '7 días', 0, 6], ['30', '30 días', 0, 29]].map(([k, t, a, b]) => `<button class="chip${filtro.de === diaRel(a) && filtro.a === diaRel(b) ? ' on' : ''}" data-pre="${k}">${t}</button>`).join('')}<button class="chip${conRango ? '' : ' on'}" data-pre="todo">Todas las fechas</button></div>
+      <div class="pres">${atajos().map(([t, a, b], k) => `<button class="chip${filtro.de === diaRel(a) && filtro.a === diaRel(b) ? ' on' : ''}" data-pre="${k}">${t}</button>`).join('')}<button class="chip${conRango ? '' : ' on'}" data-pre="todo">Todas las fechas</button></div>
       ${conRango ? `<span class="rng-info">Mostrando ${base.length} de ${state.solicitudes.length}</span>` : ''}
     </div>
     <div class="lista"></div>`;
@@ -63,12 +77,11 @@ export function bandeja(params) {
   $('#bDe').onchange = (e) => { filtro.de = e.target.value; if (filtro.a && filtro.de > filtro.a) filtro.a = filtro.de; rehacer(); };
   $('#bA').onchange = (e) => { filtro.a = e.target.value; if (filtro.de && filtro.a < filtro.de) filtro.de = filtro.a; rehacer(); };
   $$('[data-pre]').forEach((b) => b.onclick = () => {
-    const h = new Date(), d = (n) => isoDia(new Date(h.getFullYear(), h.getMonth(), h.getDate() + n));
-    ({ hoy: () => { filtro.de = filtro.a = d(0); }, man: () => { filtro.de = filtro.a = d(1); },
-      7: () => { filtro.de = d(0); filtro.a = d(6); }, 30: () => { filtro.de = d(0); filtro.a = d(29); }, todo: () => { filtro.de = filtro.a = ''; } })[b.dataset.pre]();
+    if (b.dataset.pre === 'todo') filtro.de = filtro.a = '';
+    else { const [, x, y] = atajos()[+b.dataset.pre]; filtro.de = diaRel(x); filtro.a = diaRel(y); }
     rehacer();
   });
-  $('[data-exp]').onclick = () => X.menu({ titulo: 'Bandeja de solicitudes', subtitulo: `${TABS.find((t) => t[0] === filtro.tab)[1]}${conRango ? ` · ${filtro.campo === 'fechaServ' ? 'servicio' : 'solicitud'} ${filtro.de ? fecha(new Date(`${filtro.de}T00:00`)) : '…'} – ${filtro.a ? fecha(new Date(`${filtro.a}T00:00`)) : '…'}` : ''}`, kpis: [['Solicitudes', actual.length]], graficos: [], tabla: tablaSolicitudes(actual) });
+  $('[data-exp]').onclick = () => X.menu({ titulo: 'Bandeja de solicitudes', subtitulo: `${TABS.find((t) => t[0] === filtro.tab)[1]}${conRango ? ` · ${(camposTab().find(([k]) => k === filtro.campo) || [0, ''])[1]} ${filtro.de ? fecha(new Date(`${filtro.de}T00:00`)) : '…'} – ${filtro.a ? fecha(new Date(`${filtro.a}T00:00`)) : '…'}` : ''}`, kpis: [['Solicitudes', actual.length]], graficos: [], tabla: tablaSolicitudes(actual) });
 }
 export const tablaSolicitudes = (l) => ({
   cols: ['ID', 'Fecha solicitud', 'N° Orden', 'Cliente', 'Tipo de carga', 'Fecha servicio', 'Horario', 'Solicitante', 'Estado', 'Decidido por', 'Fecha decisión', 'Motivo', 'Transportista(s)', 'Fecha envío', 'Asignado por'],

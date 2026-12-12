@@ -350,3 +350,4 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
 .chip:hover{color:var(--txt);border-color:rgba(56,189,248,.5)}.chip.on{background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;border-color:transparent}
 .rng-info{font-size:12.5px;font-weight:700;color:#38bdf8}
 @media (max-width:700px){.fechas-b .pres{width:100%}}
+select.inp option{background:#0f1a33;color:#e6edf7}:root[data-tema="claro"] select.inp option{background:#fff;color:#0b1f4b}
