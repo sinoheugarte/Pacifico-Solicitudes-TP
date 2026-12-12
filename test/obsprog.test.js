@@ -35,3 +35,14 @@ test('"con una diferencia de 1 hora por carro", "09: am" y cantidad antes de la 
   assert.deepEqual(res(programacionObs('1 CONT 18/11 1 CONT 19/11', new Date(2026, 10, 15), { c20: 2, horaBase: '05:00' })),
     ['2026-11-18 05:00 1 1/0', '2026-11-19 05:00 1 1/0']);
 });
+
+test('caso real 1468: indicaciones "RETIRARA n CONTENEDORES <día dd/mm>" y "con 40 minutos de diferencia"', () => {
+  const ref = new Date(2026, 11, 11);
+  assert.deepEqual(res(programacionObs('RETIRARA 1 CONTENEDORES LUNES 14/12\nRETIRARA 3 CONTENEDORES MARTES 15/12', ref, { c40: 4, horaBase: '08:00' })),
+    ['2026-12-14 08:00 1 0/1', '2026-12-15 08:00 3 0/3']);
+  assert.deepEqual(res(programacionObs('RETIRARA 2 CONTENEDORES LUNES 14/12', ref, { c40: 2, horaBase: '08:00' })), ['2026-12-14 08:00 2 0/2']);
+  const obs = 'Por favor tomar nota de la programación de entrega\n\nCDL\n\n*Lunes 14: 6 carros (08:00 am, con 40 minutos de diferencia)\n*Martes 15: 6 carros (08:00 am, con 40 minutos de diferencia)';
+  const r = res(programacionObs(obs, ref, { c40: 12 }));
+  assert.deepEqual(r.slice(0, 6), ['2026-12-14 08:00 1 0/1', '2026-12-14 08:40 1 0/1', '2026-12-14 09:20 1 0/1', '2026-12-14 10:00 1 0/1', '2026-12-14 10:40 1 0/1', '2026-12-14 11:20 1 0/1']);
+  assert.equal(r.length, 12);
+});

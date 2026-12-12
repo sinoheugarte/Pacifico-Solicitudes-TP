@@ -83,12 +83,15 @@ export function programacionObs(obs, ref, { c20 = 0, c40 = 0, ct = true, horaBas
     if (!fecha) return;
     const seg = t.slice(c.fin, i + 1 < cabs.length ? cabs[i + 1].ini : undefined);
     let hs = horas(seg);
-    let q = CANTIDAD.exec(seg);
-    if (!q && !hs.length && antes) q = CANTIDAD.exec(t.slice(i ? cabs[i - 1].fin : 0, c.ini)); // "1 CONT 18/11 1 CONT 19/11"
-    const paso = /(?:diferencia de|cada)\s*(\d+|una|1|dos)?\s*horas?/.exec(seg);
-    if (q && hs.length === 1 && +q[1] > 1 && paso) { // "5 contenedores (08:00 am con una diferencia de 1 hora por carro)"
-      const st = ({ una: 1, dos: 2 })[paso[1]] || +paso[1] || 1, [h0, m0] = hs[0].split(':').map(Number);
-      hs = Array.from({ length: +q[1] }, (_, k) => `${String((h0 + k * st) % 24).padStart(2, '0')}:${String(m0).padStart(2, '0')}`);
+    // Formato "RETIRARA 1 CONTENEDOR LUNES 14/12 / RETIRARA 3 CONTENEDORES MARTES 15/12": la cantidad va ANTES de su fecha
+    let q = antes ? CANTIDAD.exec(t.slice(i ? cabs[i - 1].fin : 0, c.ini)) : CANTIDAD.exec(seg);
+    // Intervalo: "con una diferencia de 1 hora", "cada 2 horas", "con 40 minutos de diferencia", "cada 30 min"
+    const pasoH = /(?:diferencia de|cada)\s*(\d+|una|dos)?\s*horas?/.exec(seg);
+    const pasoM = /(?:(?:diferencia de|cada)\s*(\d+)\s*min(?:utos|s)?\b)|(?:(\d+)\s*min(?:utos|s)?\s*de\s*diferencia)/.exec(seg);
+    if (q && hs.length === 1 && +q[1] > 1 && (pasoH || pasoM)) { // "5 contenedores (08:00 am con una diferencia de 1 hora por carro)"
+      const st = pasoM ? +(pasoM[1] || pasoM[2]) : (({ una: 1, dos: 2 })[pasoH[1]] || +pasoH[1] || 1) * 60;
+      const [h0, m0] = hs[0].split(':').map(Number);
+      hs = Array.from({ length: +q[1] }, (_, k) => { const m = (h0 * 60 + m0 + k * st) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
     }
     if (!hs.length && !q) return; // fecha mencionada sin horas ni cantidad (p. ej. "el viernes 11 no habrá atención"): no es programación
     const n = q ? +q[1] : hs.length;
