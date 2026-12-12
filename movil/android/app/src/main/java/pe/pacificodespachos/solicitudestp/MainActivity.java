@@ -38,6 +38,8 @@ public class MainActivity extends BridgeActivity {
             web.addJavascriptInterface(new Correo(), "AndroidCorreo");
             // Enlaces (presentaciones en SharePoint, videos, reportes): pestaña integrada; "atrás" vuelve a la app
             web.addJavascriptInterface(new Enlace(), "AndroidEnlace");
+            // Pantalla encendida mientras corre la presentación (AndroidPantalla.mantener(true/false))
+            web.addJavascriptInterface(new Pantalla(), "AndroidPantalla");
             // Botón "atrás": primero lo resuelve la app (cerrar menú/ventana, volver de un detalle a la lista);
             // solo si ya está en la Bandeja sin nada abierto, se minimiza.
             getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -49,6 +51,16 @@ public class MainActivity extends BridgeActivity {
                         else moveTaskToBack(true);
                     });
                 }
+            });
+        }
+    }
+
+    private class Pantalla {
+        @JavascriptInterface
+        public void mantener(boolean si) {
+            runOnUiThread(() -> {
+                if (si) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
         }
     }

@@ -369,6 +369,18 @@ function escena(cv) {
   return () => { cancelAnimationFrame(raf); removeEventListener('resize', tam); };
 }
 
+/* Pantalla encendida durante la presentación: en la APK con la ventana de Android (FLAG_KEEP_SCREEN_ON);
+   en el navegador con Wake Lock, que se pierde al ocultar la página y se vuelve a pedir al regresar. */
+function pantallaEncendida() {
+  if (window.AndroidPantalla) { try { AndroidPantalla.mantener(true); } catch { /* */ } return () => { try { AndroidPantalla.mantener(false); } catch { /* */ } }; }
+  if (!navigator.wakeLock) return () => {};
+  let lock = null, activo = true;
+  const pedir = async () => { if (!activo || document.hidden) return; try { lock = await navigator.wakeLock.request('screen'); } catch { lock = null; } };
+  const vis = () => { if (!document.hidden && activo) pedir(); };
+  document.addEventListener('visibilitychange', vis); pedir();
+  return () => { activo = false; document.removeEventListener('visibilitychange', vis); lock?.release().catch(() => {}); lock = null; };
+}
+
 /** Muestra la presentación. Devuelve una promesa que se resuelve al terminar o al saltarla. */
 export function mostrarIntro({ forzar = false } = {}) {
   return new Promise((resolve) => {
@@ -391,12 +403,13 @@ export function mostrarIntro({ forzar = false } = {}) {
       <div class="capa" data-c="cierre"><div class="cierre">${mini}<h2>Aprobar · Asignar · Medir</h2><p>SOLICITUDES DE TRANSPORTE · PACÍFICO</p></div></div>
       <div class="ctl"><button data-son>🔇 Silenciar</button><button data-saltar>Saltar ›</button></div><div class="bar"></div>`;
     document.body.appendChild(ix);
+    const soltarPantalla = pantallaEncendida();
     const capa = (n) => ix.querySelector(`[data-c="${n}"]`);
     let fin = false, audio = null, parar = null; const timers = [];
     const en = (ms, fn) => timers.push(setTimeout(fn, ms));
     const terminar = () => {
       if (fin) return; fin = true; timers.forEach(clearTimeout); audio?.parar();
-      ix.classList.add('fuera'); setTimeout(() => { parar?.(); ix.remove(); st.remove(); resolve(); }, 1100);
+      soltarPantalla(); ix.classList.add('fuera'); setTimeout(() => { parar?.(); ix.remove(); st.remove(); resolve(); }, 1100);
     };
     const btnSon = ix.querySelector('[data-son]');
     const cambiar = (de, a) => { capa(de)?.classList.replace('on', 'off'); if (a) capa(a).classList.add('on'); };
