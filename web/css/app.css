@@ -412,8 +412,10 @@ a.ir-orden{color:#38bdf8;font-weight:800;text-decoration:none;border-bottom:1px 
 .wa-grip{width:10px;height:18px;background:radial-gradient(circle,currentColor 1.3px,transparent 1.6px) 0 0/5px 6px;opacity:.5}
 .wa-arr-b{display:flex;gap:8px;flex-wrap:wrap}.wa-arr .sutil{margin:0;font-size:12.5px}
 /* Botón único "Exportar y compartir": mismo modelo en todas las ventanas, arriba junto al título */
-.fila-exp{display:flex;justify-content:flex-end;margin:-6px 0 8px}
-@media (max-width:900px){.fila-exp{margin:0 0 6px}}
+.hero-der{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.filtro-exp{display:flex;align-items:flex-end;justify-content:flex-end}
+.rngs .btn-exp{align-self:center}
+@media (max-width:900px){.hero-der{width:100%}.hero-der .hero-k{width:100%}.filtro-exp{justify-content:stretch}.filtro-exp .btn-exp{width:100%;justify-content:center}}
 .btn.btn-exp{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border:0!important;outline:0;border-radius:12px;font-weight:800;font-size:14px;color:#fff;cursor:pointer;
   background:linear-gradient(135deg,#0ea5e9,#6366f1);box-shadow:0 10px 24px -10px rgba(99,102,241,.8);white-space:nowrap;transition:transform .15s,box-shadow .2s}
 .btn.btn-exp:hover{transform:translateY(-1px);box-shadow:0 14px 30px -10px rgba(99,102,241,.9)}.btn-exp:active{transform:scale(.97)}

@@ -1,5 +1,5 @@
 // Pantallas: Bandeja, Detalle y decisión, Asignar transportista, Dashboard, Reportes y Ajustes.
-import { state, esc, $, $$, fecha, fechaHora, num, horasTxt, pill, toast, modal, grafico, destruirGraficos, PALETA, esAutorizado, isoDia, AUTORIZADOS, BTN_EXP, tituloConExp, filaExp } from './core.js?v=__V__';
+import { state, esc, $, $$, fecha, fechaHora, num, horasTxt, pill, toast, modal, grafico, destruirGraficos, PALETA, esAutorizado, isoDia, AUTORIZADOS, BTN_EXP, tituloConExp } from './core.js?v=__V__';
 import { CAMPOS, metricas, decidir, asignar } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
 import * as G from './graph.js?v=__V__';
@@ -45,8 +45,8 @@ export function bandeja(params) {
   const conRango = filtro.de || filtro.a;
   const TABS = [['POR REVISAR', 'Por aprobar', m.pendientes], ['APROBADA', 'Por asignar', m.porAsignar], ['ENVIADO', 'Enviadas', m.enviadas], ['RECHAZADA', 'Rechazadas', m.rechazadas], ['TODAS', 'Todas', m.total]];
   vista().innerHTML = `
-    ${filaExp()}<section class="hero"><div>${tituloConExp('Bandeja de solicitudes')}<p>Actualizado ${fechaHora(state.cargado)}${state.demo ? ' · <b class="demo">Modo demostración</b>' : ''}</p></div>
-      <div class="hero-k"><div><b>${m.pendientes}</b><span>Por aprobar</span></div><div><b>${m.porAsignar}</b><span>Por asignar</span></div><div><b>${horasTxt(m.tAprob)}</b><span>T. prom. aprobación</span></div></div></section>
+    <section class="hero"><div>${tituloConExp('Bandeja de solicitudes')}<p>Actualizado ${fechaHora(state.cargado)}${state.demo ? ' · <b class="demo">Modo demostración</b>' : ''}</p></div>
+      <div class="hero-der"><div class="hero-k"><div><b>${m.pendientes}</b><span>Por aprobar</span></div><div><b>${m.porAsignar}</b><span>Por asignar</span></div><div><b>${horasTxt(m.tAprob)}</b><span>T. prom. aprobación</span></div></div>${BTN_EXP}</div></section>
     <div class="tabs">${TABS.map(([k, t, n]) => `<button class="tab${filtro.tab === k ? ' on' : ''}" data-tab="${k}">${t}<i>${n}</i></button>`).join('')}</div>
     <div class="barra"><input class="inp busca" placeholder="🔎  Buscar por orden, cliente, mercancía, solicitante…" value="${esc(filtro.q)}"></div>
     <div class="barra fechas-b">
@@ -198,9 +198,9 @@ export function dashboard() {
   const K = [['Solicitudes', m.total, '📥'], ['Por aprobar', m.pendientes, '⏳'], ['Por asignar', m.porAsignar, '🚚'], ['Enviadas', m.enviadas, '✅'],
     ['Tasa de aprobación', m.tasaAprob === null ? '—' : `${num(m.tasaAprob * 100, 1)} %`, '📈'], ['T. prom. aprobación', horasTxt(m.tAprob), '⏱'], ['T. prom. asignación', horasTxt(m.tAsig), '⚡'], ['Rechazadas', m.rechazadas, '✕']];
   vista().innerHTML = `
-    ${filaExp()}<section class="hero"><div>${tituloConExp('Dashboard')}<p>Indicadores de solicitudes, aprobaciones y asignaciones</p></div>
+    <section class="hero"><div>${tituloConExp('Dashboard')}<p>Indicadores de solicitudes, aprobaciones y asignaciones</p></div>
       <div class="seg">${[7, 30, 90, 365, 0].map((d) => `<button class="${d === rango ? 'on' : ''}" data-r="${d}">${d === 0 ? 'Todo' : d === 365 ? '1 año' : `${d} días`}</button>`).join('')}</div>
-      <div class="rngs"><label class="rng">Desde<input class="inp" type="date" id="dDe" value="${isoDia(desde)}"></label><label class="rng">Hasta<input class="inp" type="date" id="dA" value="${isoDia(hasta)}"></label></div></section>
+      <div class="rngs"><label class="rng">Desde<input class="inp" type="date" id="dDe" value="${isoDia(desde)}"></label><label class="rng">Hasta<input class="inp" type="date" id="dA" value="${isoDia(hasta)}"></label>${BTN_EXP}</div></section>
     <div class="kpis">${K.map(([t, v, i], k) => `<div class="kpi" style="animation-delay:${k * 50}ms"><span class="ki">${i}</span><b data-cuenta="${typeof v === 'number' ? v : ''}">${v}</b><span>${t}</span></div>`).join('')}</div>
     <div class="graficos">
       <div class="g s8"><h3>Solicitudes por día</h3><div class="gc"><canvas data-titulo="Solicitudes por día" id="gDia"></canvas></div></div>
@@ -245,12 +245,13 @@ export function reportes() {
   const hoy = isoDia(new Date()), hace = isoDia(fechas.length ? new Date(Math.min(...fechas)) : new Date(Date.now() - 30 * 864e5));
   const opc = (l) => [...new Set(l)].filter(Boolean).sort().map((x) => `<option>${esc(x)}</option>`).join('');
   vista().innerHTML = `
-    ${filaExp()}<section class="hero"><div>${tituloConExp('Reportes')}<p>Arma el reporte, revísalo y compártelo en Excel, PowerPoint, PDF o HTML, por correo o WhatsApp</p></div></section>
+    <section class="hero"><div>${tituloConExp('Reportes')}<p>Arma el reporte, revísalo y compártelo en Excel, PowerPoint, PDF o HTML, por correo o WhatsApp</p></div></section>
     <div class="filtros">
       <label>Tipo<select class="inp" id="rTipo"><option value="general">General de solicitudes</option><option value="transp">Por transportista</option><option value="cliente">Por cliente</option><option value="tiempos">Tiempos de atención</option><option value="rech">Rechazadas y motivos</option></select></label>
       <label>Desde<input class="inp" type="date" id="rDe" value="${hace}"></label><label>Hasta<input class="inp" type="date" id="rA" value="${hoy}"></label>
       <label>Cliente<select class="inp" id="rCli"><option value="">Todos</option>${opc(state.solicitudes.map((s) => s.cliente))}</select></label>
       <label>Transportista<select class="inp" id="rTr"><option value="">Todos</option>${opc(state.transportistas)}</select></label>
+      <div class="filtro-exp">${BTN_EXP}</div>
     </div>
     <div id="rep"></div>`;
   // Los filtros se recuerdan: al volver de una solicitud el reporte sigue igual
@@ -283,7 +284,7 @@ export function reportes() {
         return `<tr${id != null ? ` class="fila-ir" data-ir="${esc(id)}" title="Abrir la solicitud"` : ''}>${f.map((v, i) => `<td>${i === iEst ? pill(v) : i === iOrd && id != null ? `<a class="ir-orden" href="#/solicitud?id=${esc(id)}">${esc(v)}</a>` : esc(v)}</td>`).join('')}</tr>`; }).join('') || `<tr><td colspan="${rep.tabla.cols.length}">Sin datos en el rango</td></tr>`}</tbody></table></div></div>`;
     const cv = $('#gRep');
     if (cv) { cv.dataset.titulo = rep.titulo; grafico(cv, { type: 'bar', data: { labels: rep.tabla.filas.map((f) => f[0]), datasets: [{ data: rep.tabla.filas.map((f) => f[1]), backgroundColor: PALETA, borderRadius: 8 }] }, options: { plugins: { legend: { display: false } } } }); rep.graficos = [cv]; }
-    $('.hero [data-exp]').onclick = () => X.menu(rep);
+    $('[data-exp]').onclick = () => X.menu(rep);
     // Clic en cualquier parte de la fila (o en el N° de orden) abre la solicitud
     $('#rep tbody').onclick = (e) => { const tr = e.target.closest('tr[data-ir]'); if (tr && !e.target.closest('a')) location.hash = `#/solicitud?id=${tr.dataset.ir}`; };
   };
