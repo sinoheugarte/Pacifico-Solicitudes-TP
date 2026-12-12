@@ -221,7 +221,8 @@ async function whatsapp(rep, formato, m) {
     } else await P.Share.share({ title: rep.titulo, files: [uri], dialogTitle: 'Enviar por WhatsApp' }); // APK anterior
     return;
   }
-  const f = new File([arch.blob], arch.nombre, { type: arch.blob.type });
+  // El compartir del navegador rechaza tipos con parámetros ("text/html;charset=utf-8"): se pasa el tipo limpio
+  const f = new File([arch.blob], arch.nombre, { type: (arch.blob.type || 'application/octet-stream').split(';')[0].trim() });
   // PDF y HTML se comparten como siempre (hoja de compartir del sistema → WhatsApp → contacto), también en Windows.
   // Excel y PowerPoint en PC no pasan por el compartir de Windows: para ellos queda el panel con el ayudante.
   const oficina = formato === 'excel' || formato === 'ppt';
