@@ -1,7 +1,7 @@
 // Capa de datos: solicitudes (26 campos del Forms + estado de Control), transportistas y acciones.
 // En modo demostración genera datos de ejemplo; en modo real lee el Excel del sitio y registra
 // cada decisión o asignación en la lista "Acciones" de SharePoint (Power Automate hace el resto).
-import { state, AUTORIZADOS, isoDia } from './core.js?v=__V__';
+import { state, AUTORIZADOS, isoDia, toast } from './core.js?v=__V__';
 import * as G from './graph.js?v=__V__';
 
 export const CAMPOS = [
@@ -219,7 +219,7 @@ function recordar(s, previo, cambios) {
   // Aprobar y luego asignar: se guardan ambos estados previos para que la asignación no se pierda si el
   // Excel aún muestra "POR REVISAR"
   const previos = [...new Set([...(ant && Date.now() <= ant.hasta ? ant.previos || [ant.previo] : []), previo])];
-  o[id] = { cambios: { ...(ant && Date.now() <= ant.hasta ? ant.cambios : {}), ...cambios }, previos, hasta: Date.now() + 10 * 6e4 };
+  o[id] = { cambios: { ...(ant && Date.now() <= ant.hasta ? ant.cambios : {}), ...cambios }, previos, hasta: Date.now() + 30 * 6e4 };
   guardarRec(o);
 }
 function aplicarRecientes(s) {
@@ -234,7 +234,7 @@ function aplicarRecientes(s) {
 
 export async function cargar() {
   if (state.demo) { state.solicitudes = generarDemo(); state.transportistas = TRANSP; }
-  else state.solicitudes = await cargarReal();
+  else { state.solicitudes = await cargarReal(); await procesarCola(); }
   await cargarManuales();
   state.cargado = new Date();
 }
@@ -275,14 +275,61 @@ export async function decidir(s, decision, motivo) {
   s.estadoReal = s.estadoReal || previo;
   Object.assign(s, { estado: decision === 'aprobar' ? 'APROBADA' : 'RECHAZADA', decididoPor: state.user?.nombre || 'Usuario', fechaDecision: new Date(), motivo: motivo || '' });
   recordar(s, previo, { estado: s.estado, decididoPor: s.decididoPor, fechaDecision: s.fechaDecision, motivo: s.motivo });
+  if (state.demo && decision === 'aprobar') simularConfirmacion(s, 'apr');
 }
+/* Asignar sin esperar: si la aprobación hecha en la app todavía no llega al Excel, la asignación queda en cola en este
+   equipo y se envía sola apenas el Excel diga APROBADA (Procesar Asignación descarta las órdenes no aprobadas). */
+const COLA_KEY = 'pst_cola_asig';
+const leerCola = () => { try { return JSON.parse(localStorage.getItem(COLA_KEY) || '{}'); } catch { return {}; } };
+const guardarCola = (c) => { try { localStorage.setItem(COLA_KEY, JSON.stringify(c)); } catch { /* */ } };
+const itemsAccion = (items) => JSON.stringify(items.map((x) => ({ n: x.nombre, t: '1', i: x.instrucciones || '' })));
+const confirmada = (s) => state.demo || !s.estadoReal || s.estadoReal === 'APROBADA';
+
 export async function asignar(s, items) {
   conexionActiva();
-  if (!state.demo) await G.crearAccion({ Title: s.id, TipoAccion: 'ASIGNACION', Items: JSON.stringify(items.map((x) => ({ n: x.nombre, t: '1', i: x.instrucciones || '' }))), EstadoAccion: 'PENDIENTE' });
+  if (!state.demo) {
+    if (confirmada(s)) await G.crearAccion({ Title: s.id, TipoAccion: 'ASIGNACION', Items: itemsAccion(items), EstadoAccion: 'PENDIENTE' });
+    else { const c = leerCola(); c[String(s.id)] = { items: itemsAccion(items), t: Date.now() }; guardarCola(c); }
+  }
   const previo = s.estado;
   Object.assign(s, { estado: 'ENVIADO', transportistas: items.map((x) => x.nombre), fechaEnvio: new Date(), asignadoPor: state.user?.nombre || 'Usuario',
     asignacion: items.map((x) => ({ nombre: x.nombre, instrucciones: x.instrucciones || '' })) });
   recordar(s, previo, { estado: s.estado, transportistas: s.transportistas, fechaEnvio: s.fechaEnvio, asignadoPor: s.asignadoPor, asignacion: s.asignacion });
+  if (state.demo) simularConfirmacion(s, 'asig');
+}
+
+/** Envía las asignaciones en cola cuyas aprobaciones ya se registraron. Se llama después de cada lectura de datos. */
+export async function procesarCola() {
+  if (state.demo) return;
+  const c = leerCola(); let cambio = false;
+  for (const [id, q] of Object.entries(c)) {
+    const s = state.solicitudes.find((x) => String(x.id) === id);
+    if (!s) { if (Date.now() - q.t > 864e5) { delete c[id]; cambio = true; } continue; }
+    if (s.estadoReal === 'APROBADA') {
+      try { await G.crearAccion({ Title: id, TipoAccion: 'ASIGNACION', Items: q.items, EstadoAccion: 'PENDIENTE' }); delete c[id]; cambio = true; } catch { /* reintenta en la próxima lectura */ }
+    } else if (['ENVIADO', 'RECHAZADA'].includes(s.estadoReal)) {
+      delete c[id]; cambio = true;
+      if (s.estadoReal === 'RECHAZADA') toast(`La orden ${s.orden} fue rechazada: no se envió la asignación.`, true);
+    }
+  }
+  if (cambio) guardarCola(c);
+}
+
+/** Qué falta registrar de lo que se hizo en la app (para la barra de progreso). */
+export function enProceso(s) {
+  if (state.demo ? !s._simulando : !s.estadoReal) return { apr: false, asig: false };
+  const real = state.demo ? s._real : s.estadoReal;
+  return { apr: real === 'POR REVISAR' && ['APROBADA', 'ENVIADO'].includes(s.estado), asig: s.estado === 'ENVIADO' && real !== 'ENVIADO' };
+}
+/* Demostración: simula que los flujos registran la aprobación (~8 s) y luego la asignación (~6 s después) */
+const avisar = () => window.dispatchEvent(new Event('datos-cambiaron'));
+function simularConfirmacion(s, tipo) {
+  if (!s._simulando) { s._simulando = true; s._real = tipo === 'apr' ? 'POR REVISAR' : 'APROBADA'; }
+  if (tipo === 'apr') setTimeout(() => { s._real = 'APROBADA'; if (s.estado !== 'ENVIADO') s._simulando = false; avisar(); }, 8000);
+  else {
+    const fin = () => { if (s._real === 'POR REVISAR') { setTimeout(fin, 1500); return; } setTimeout(() => { s._real = 'ENVIADO'; s._simulando = false; avisar(); }, 6000); };
+    fin();
+  }
 }
 
 /* ------------------------------ indicadores ------------------------------ */

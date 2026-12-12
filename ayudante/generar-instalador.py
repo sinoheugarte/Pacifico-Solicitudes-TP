@@ -16,7 +16,9 @@ L += ['powershell -NoProfile -ExecutionPolicy Bypass -Command "$b = (Get-Content
       'del "%B%"',
       'reg add "HKCU\Software\Classes\solicitudestp-copiar" /ve /d "URL:Solicitudes TP copiar archivos" /f >nul',
       'reg add "HKCU\Software\Classes\solicitudestp-copiar" /v "URL Protocol" /d "" /f >nul',
-      'reg add "HKCU\Software\Classes\solicitudestp-copiar\shell\open\command" /ve /d "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \\"%D%\solicitudestp-copiar.ps1\\" \\"%%1\\"" /f >nul',
+      # Lanzador invisible (wscript): con Windows Terminal, -WindowStyle Hidden no ocultaba la consola
+      '>"%D%\\solicitudestp-copiar.vbs" echo CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File ""%D%\\solicitudestp-copiar.ps1"" """ ^& WScript.Arguments(0) ^& """", 0, False',
+      'reg add "HKCU\\Software\\Classes\\solicitudestp-copiar\\shell\\open\\command" /ve /d "wscript.exe \\"%D%\\solicitudestp-copiar.vbs\\" \\"%%1\\"" /f >nul',
       'echo.',
       'echo  Listo: el ayudante de Solicitudes TP quedo instalado.',
       'echo  En la app: Exportar y compartir ^> WhatsApp ^> "Copiar y pegar en WhatsApp".',

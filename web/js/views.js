@@ -1,6 +1,6 @@
 // Pantallas: Bandeja, Detalle y decisión, Asignar transportista, Dashboard, Reportes y Ajustes.
 import { state, esc, $, $$, fecha, fechaHora, num, horasTxt, pill, toast, modal, grafico, destruirGraficos, PALETA, esAutorizado, isoDia, AUTORIZADOS, BTN_EXP, tituloConExp } from './core.js?v=__V__';
-import { CAMPOS, metricas, decidir, asignar } from './datos.js?v=__V__';
+import { CAMPOS, metricas, decidir, asignar, enProceso } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
 import * as G from './graph.js?v=__V__';
 
@@ -65,7 +65,7 @@ export function bandeja(params) {
         <div class="item-a"><b>N° Orden ${esc(s.orden)}</b>${pill(s.estado)}</div>
         <div class="item-c">${esc(s.cliente)} · ${esc(s.tipoCarga)}</div>
         <div class="item-m"><span>🗓 ${fecha(s.fechaServ)} · ${esc(s.horario)}</span><span>👤 ${esc(s.solicitante)}</span>
-        ${s.transportistas.length ? `<span>🚚 ${esc(s.transportistas.join(', '))}</span>` : s.decididoPor ? `<span>✔ ${esc(s.decididoPor)}</span>` : ''}</div></a>`).join('')
+        ${s.transportistas.length ? `<span>🚚 ${esc(s.transportistas.join(', '))}</span>` : s.decididoPor ? `<span>✔ ${esc(s.decididoPor)}</span>` : ''}</div>${barraProceso(s, true)}</a>`).join('')
       : `<div class="vacio">✨ No hay solicitudes en esta pestaña${conRango ? ' para el rango de fechas elegido' : ''}.</div>`;
     return l;
   };
@@ -106,14 +106,14 @@ export function detalle(params) {
       <p>${pill(s.estado)} Solicitado ${fechaHora(s.fechaSol)} por ${esc(s.solicitante)}</p></div>
       ${BTN_EXP}</section>
     ${linea(s)}
+    ${barraProceso(s)}
     ${bloqueAsignacion(s)}
     <div class="detalle">${secciones.map(bloque).join('')}</div>
     ${puede ? `<div class="decision"><div class="dec-info"><b>Decisión</b><span>Aprueba la solicitud o recházala indicando el motivo.</span></div>
       <div class="dec-motivo"><textarea class="inp" id="motivo" rows="1" placeholder="Motivo del rechazo (obligatorio solo si rechaza)"></textarea></div>
       <div class="dec-b"><button class="btn rojo" data-rec>✕ Rechazar</button><button class="btn verde" data-apr>✓ Aprobar</button></div></div>`
-      : s.estado === 'APROBADA' && esAutorizado() ? (aprobacionConfirmada(s)
-        ? `<div class="decision"><div class="dec-info"><b>Aprobada</b><span>Falta asignar el transportista.</span></div><div class="dec-b"><a class="btn" href="#/asignar?id=${s.id}">🚚 Asignar transportista</a></div></div>`
-        : `<div class="decision"><div class="dec-info"><b>Aprobación en proceso…</b><span>Podrás asignar el transportista en cuanto se registre la aprobación (aprox. 1 a 3 min). Esta pantalla se actualiza sola.</span></div><div class="dec-b"><button class="btn" disabled>⏳ Registrando aprobación</button></div></div>`) : ''}`;
+      : s.estado === 'APROBADA' && esAutorizado()
+        ? `<div class="decision"><div class="dec-info"><b>Aprobada</b><span>Falta asignar el transportista.</span></div><div class="dec-b"><a class="btn" href="#/asignar?id=${s.id}">🚚 Asignar transportista</a></div></div>` : ''}`;
   $('[data-exp]').onclick = () => X.menu({ titulo: `Solicitud N° Orden ${s.orden}`, subtitulo: `${s.cliente} · ${s.tipoCarga}`,
     vista: ['.linea', '.asig', '.detalle'].map((q) => $(q)?.outerHTML || '').join(''), kpis: [['Estado', s.estado], ['Fecha servicio', `${fecha(s.fechaServ)} ${s.horario}`]],
     graficos: [], tabla: { cols: ['Sección', 'Campo', 'Valor'], filas: CAMPOS.map(([k, t, sec]) => [sec, t, valor(s, k)]) } });
@@ -140,6 +140,13 @@ function bloqueAsignacion(s) {
   return `<section class="asig"><div class="asig-cab"><h3>🚚 Orden de servicio enviada</h3><span>${s.fechaEnvio ? `${fechaHora(s.fechaEnvio)} · ` : ''}${s.asignadoPor ? `por ${esc(s.asignadoPor)}` : ''}</span></div>
     <div class="asig-l">${l.map((x) => `<div class="asig-t"><b>${esc(x.nombre)}</b>${x.instrucciones ? `<p>${esc(x.instrucciones)}</p>` : '<p class="sutil">Sin indicaciones adicionales.</p>'}</div>`).join('')}</div></section>`;
 }
+/* Barra de progreso de lo que se hizo en la app y aún se está registrando (aprobación / orden de servicio) */
+function barraProceso(s, chica = false) {
+  const p = enProceso(s);
+  if (!p.apr && !p.asig) return '';
+  const fila = (t, ok) => `<div class="pr-f${ok ? ' ok' : ''}"><span>${ok ? '✓' : '⏳'} ${t}</span><div class="pr-b"><i></i></div></div>`;
+  return `<div class="proceso${chica ? ' chica' : ''}">${s.estado === 'APROBADA' || s.estado === 'ENVIADO' ? fila(p.apr ? 'Registrando la aprobación…' : 'Aprobación registrada', !p.apr) : ''}${s.estado === 'ENVIADO' ? fila(p.asig ? (p.apr ? 'Orden de servicio en cola: se envía apenas se registre la aprobación…' : 'Enviando la orden de servicio a los transportistas…') : 'Orden de servicio enviada', !p.asig) : ''}</div>`;
+}
 function linea(s) {
   const pasos = [['📝', 'Solicitud', fechaHora(s.fechaSol), true], [s.estado === 'RECHAZADA' ? '✕' : '✓', s.estado === 'RECHAZADA' ? 'Rechazada' : 'Aprobación', s.fechaDecision ? `${fechaHora(s.fechaDecision)} · ${s.decididoPor}` : 'Pendiente', !!s.fechaDecision],
     ['🚚', 'Transportista', s.fechaEnvio ? `${fechaHora(s.fechaEnvio)} · ${s.transportistas.join(', ')}` : 'Pendiente', !!s.fechaEnvio]];
@@ -155,12 +162,10 @@ function celebrar(texto, bien = true) {
 /* Procesar Asignación solo envía si el Excel ya dice APROBADA. Si se asigna mientras la aprobación hecha desde la
    app todavía se procesa, el flujo la descarta. Por eso se espera la confirmación. */
 const navegarDetalle = (id) => { if (location.hash === `#/solicitud?id=${id}`) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = `#/solicitud?id=${id}`; };
-const aprobacionConfirmada = (s) => state.demo || !s.estadoReal || s.estadoReal === 'APROBADA';
 
 export function asignarVista(params) {
   const s = buscarSol(params.get('id'));
   if (!s) { vista().innerHTML = '<div class="vacio">No se encontró la solicitud.</div>'; return; }
-  if (s.estado === 'APROBADA' && !aprobacionConfirmada(s)) { vista().innerHTML = `<a class="volver" href="#/solicitud?id=${s.id}">‹ Detalle</a><div class="vacio">⏳ La aprobación aún se está registrando. Podrás asignar el transportista en 1 a 3 minutos.</div>`; return; }
   if (s.estado !== 'APROBADA') { vista().innerHTML = `<a class="volver" href="#/bandeja">‹ Bandeja</a><div class="vacio">Esta solicitud está <b>${esc(s.estado)}</b>${s.transportistas.length ? `: asignada a ${esc(s.transportistas.join(', '))}` : ''}.</div>`; return; }
   vista().innerHTML = `
     <a class="volver" href="#/solicitud?id=${s.id}">‹ Detalle</a>

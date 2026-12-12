@@ -427,3 +427,11 @@ a.ir-orden{color:#38bdf8;font-weight:800;text-decoration:none;border-bottom:1px 
 .wa-op:disabled{opacity:.6}.wa-n{flex:1;min-width:0}.wa-n b{display:block;white-space:normal}.wa-n small{display:block;opacity:.75;font-size:12px}
 .wa-res{padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--linea);display:grid;gap:6px}.wa-res b{color:#25d366}.wa-res p{margin:0;font-size:13px;line-height:1.45}
 [hidden]{display:none!important}
+/* Barra de progreso: lo hecho en la app que aún se registra en el Excel / se envía por correo */
+.proceso{display:grid;gap:10px;margin:0 0 16px;padding:14px 16px;border-radius:14px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.28)}
+.proceso.chica{margin:10px 0 0;padding:8px 10px;gap:6px;border-radius:10px}
+.pr-f{display:grid;gap:5px}.pr-f span{font-size:13px;font-weight:700;color:var(--acc)}.proceso.chica .pr-f span{font-size:11.5px}
+.pr-b{height:6px;border-radius:99px;background:rgba(148,163,184,.18);overflow:hidden;position:relative}.proceso.chica .pr-b{height:4px}
+.pr-b i{position:absolute;inset:0 auto 0 0;width:40%;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#818cf8);animation:prMov 1.3s ease-in-out infinite}
+.pr-f.ok span{color:var(--ok)}.pr-f.ok .pr-b i{width:100%;animation:none;background:var(--ok)}
+@keyframes prMov{0%{left:-40%}100%{left:100%}}

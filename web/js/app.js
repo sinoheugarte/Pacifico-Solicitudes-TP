@@ -150,6 +150,12 @@ async function entrar(demo) {
 }
 
 window.addEventListener('hashchange', navegar);
+// La confirmación de la aprobación/asignación (o su simulación en demostración) actualiza la pantalla abierta
+window.addEventListener('datos-cambiaron', () => {
+  const ruta = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?')[0];
+  const escribiendo = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && document.activeElement.value;
+  if (['bandeja', 'solicitud', 'panel', 'dashboard'].includes(ruta) && !document.querySelector('.modal-fondo') && !escribiendo) navegar();
+});
 function cerrarMenu() { document.body.classList.remove('menu-abierto'); }
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenu(); });
 

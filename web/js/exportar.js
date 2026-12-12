@@ -212,8 +212,9 @@ const abrirWa = (texto) => { if (pc()) location.href = `whatsapp://send?text=${e
    sin esperar nada antes (copiar al portapapeles antes lo invalidaba y el botón no hacía nada). */
 async function compartirSistema(f, rep, texto) {
   let p;
-  try { p = navigator.share({ files: [f], title: rep.titulo }); } catch (e) { p = Promise.reject(e); }
-  if (pc()) toast('Elige WhatsApp y el contacto. El mensaje con el resumen quedó copiado: pégalo con Ctrl + V si quieres.');
+  // Como en Control Sal: el archivo va con el mensaje del resumen; si WhatsApp no lo toma, también queda copiado
+  try { p = navigator.share({ files: [f], title: rep.titulo, text: texto }); } catch (e) { p = Promise.reject(e); }
+  if (pc()) toast('Elige WhatsApp y el contacto: el archivo va con el mensaje del resumen.');
   copiar(texto);
   try { await p; } catch (e) {
     if (e?.name === 'AbortError') return; // cerró la ventana sin elegir
@@ -249,18 +250,15 @@ async function whatsapp(rep, formato, m) {
   const caja = m.querySelector('#waArr');
   const url = URL.createObjectURL(arch.blob);
   const ext = arch.nombre.split('.').pop().toUpperCase();
-  let winShare = false; try { winShare = !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
   caja.hidden = false;
   caja.innerHTML = `<div class="wa-arr-t"><b>${esc(arch.nombre)}</b><span>Elige cómo enviarlo por WhatsApp</span></div>
-    <button class="wa-op" data-wa-pegar><em>📋</em><span><b>Copiar y pegar en WhatsApp</b><small>Se abre WhatsApp: haz clic en el chat y el archivo se pega solo (Excel, PowerPoint, PDF o HTML). Revisa y presiona Enviar.</small></span></button>
-    <div class="wa-arr-f" draggable="true" title="Arrástralo al chat de WhatsApp"><span class="wa-grip" aria-hidden="true"></span><i>${ext === 'XLSX' ? 'XLS' : ext}</i><span class="wa-n"><b>Arrastrar al chat</b><small>Abre WhatsApp, arrastra este archivo y suéltalo en el chat · ${(arch.blob.size / 1024).toFixed(0)} KB</small></span></div>
-    <div class="wa-arr-b"><button class="btn sec" data-wa-abrir>💬 Abrir WhatsApp</button>${winShare ? '<button class="btn sec" data-wa-win>🪟 Compartir de Windows</button>' : ''}<button class="btn sec" data-wa-bajar>⬇ Descargar</button></div>
+    <button class="wa-op" data-wa-pegar><em>📋</em><span><b>Copiar y pegar en WhatsApp</b><small>Se abre WhatsApp: haz clic en el chat y el archivo se pega solo junto con el mensaje del resumen. Revisa y presiona Enviar.</small></span></button>
+    <div class="wa-arr-f" draggable="true" title="Arrástralo al chat de WhatsApp"><span class="wa-grip" aria-hidden="true"></span><i>${ext === 'XLSX' ? 'XLS' : ext}</i><span class="wa-n"><b>Arrastrar al chat</b><small>Con WhatsApp abierto, arrastra este archivo y suéltalo en el chat; el mensaje ya está copiado (Ctrl + V) · ${(arch.blob.size / 1024).toFixed(0)} KB</small></span></div>
+    <div class="wa-arr-b"><button class="btn sec" data-wa-bajar>⬇ Descargar</button></div>
     <div class="wa-res" hidden></div>`;
   const fila = caja.querySelector('.wa-arr-f');
   fila.addEventListener('dragstart', (e) => { e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('DownloadURL', `${arch.blob.type || 'application/octet-stream'}:${arch.nombre}:${url}`); });
-  caja.querySelector('[data-wa-abrir]').onclick = () => abrirWa(texto);
   caja.querySelector('[data-wa-bajar]').onclick = () => descargarBlob(arch.blob, arch.nombre);
-  caja.querySelector('[data-wa-win]')?.addEventListener('click', () => compartirSistema(f, rep, texto));
   caja.querySelector('[data-wa-pegar]').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
     try {
@@ -268,7 +266,7 @@ async function whatsapp(rep, formato, m) {
       await new Promise((r) => setTimeout(r, 700));
       location.href = `solicitudestp-copiar:?f=${encodeURIComponent(arch.nombre)}&t=${encodeURIComponent(texto)}`;
       const res = caja.querySelector('.wa-res'); res.hidden = false;
-      res.innerHTML = `<b>Archivo copiado</b><p>Se abre WhatsApp: haz clic en el chat y el archivo se pega solo; presiona <b>Enviar</b>. Puedes hacer clic en otros chats para enviárselo también. (Si no se pega, presiona <b>Ctrl + V</b>.)</p>
+      res.innerHTML = `<b>Archivo copiado</b><p>Se abre WhatsApp: haz clic en el chat y el archivo se pega solo con el mensaje del resumen; presiona <b>Enviar</b>. Puedes hacer clic en otros chats para enviárselo también. (Si no se pega, presiona <b>Ctrl + V</b>.)</p>
         <p class="sutil">¿No se abrió WhatsApp o no pega nada? Instala una sola vez el <b>ayudante de Solicitudes TP para Windows</b>: descárgalo, ábrelo con doble clic (si Windows avisa, elige <i>Más información › Ejecutar de todas formas</i>) y vuelve a intentarlo. La primera vez el navegador preguntará si abre el ayudante: marca <i>Permitir siempre</i>.</p>
         <a class="btn sec" href="ayudante/instalar-ayudante-solicitudes.cmd" download="instalar-ayudante-solicitudes.cmd">⬇ Descargar el ayudante</a>`;
     } finally { b.disabled = false; }

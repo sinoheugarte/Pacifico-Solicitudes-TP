@@ -60,7 +60,24 @@ public struct POINT { public int X; public int Y; }
 public struct RECT { public int L; public int T; public int R; public int B; }
 '@
 function EsWhatsApp { $w = [STP.Win]::GetForegroundWindow(); $id = [uint32]0; [void][STP.Win]::GetWindowThreadProcessId($w, [ref]$id); $pr = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($pr -and $pr.ProcessName -like 'WhatsApp*') { return $w } return [System.IntPtr]::Zero }
-function Pegar { Start-Sleep -Milliseconds 1500; if ((EsWhatsApp) -ne [System.IntPtr]::Zero) { [System.Windows.Forms.SendKeys]::SendWait('^v'); return $true } return $false }
+# Pega los archivos y, en la vista previa de WhatsApp, el mensaje del resumen como texto del envio; luego deja otra vez
+# los archivos en el portapapeles para el siguiente chat
+function Pegar {
+  Start-Sleep -Milliseconds 1500
+  if ((EsWhatsApp) -eq [System.IntPtr]::Zero) { return $false }
+  [System.Windows.Forms.SendKeys]::SendWait('^v')
+  if ($texto) {
+    Start-Sleep -Milliseconds 1800
+    if ((EsWhatsApp) -ne [System.IntPtr]::Zero) {
+      [System.Windows.Forms.Clipboard]::SetText($texto)
+      Start-Sleep -Milliseconds 150
+      [System.Windows.Forms.SendKeys]::SendWait('^v')
+      Start-Sleep -Milliseconds 300
+    }
+    [System.Windows.Forms.Clipboard]::SetFileDropList($lista)
+  }
+  return $true
+}
 # Clic soltado dentro de la ventana de WhatsApp: devuelve la posición relativa y el tamaño de la ventana (o $null)
 function ClicEnWhatsApp {
   $w = EsWhatsApp; if ($w -eq [System.IntPtr]::Zero) { return $null }
@@ -97,7 +114,7 @@ if ($nums.Count) {
   $i = 0; $ok = 0
   foreach ($n in $nums) {
     $i++
-    try { Start-Process ("whatsapp://send?phone=$n&text=" + [Uri]::EscapeDataString($texto)) } catch {}
+    try { Start-Process ("whatsapp://send?phone=$n") } catch {}
     $fin = (Get-Date).AddSeconds(25); $p = $false
     while (-not $p -and (Get-Date) -lt $fin) { Start-Sleep -Milliseconds 400; if ((EsWhatsApp) -ne [System.IntPtr]::Zero) { $p = Pegar } }
     if (-not $p) { Avisar 'Solicitudes TP' "No se pudo abrir el chat de +$n. Pega con Ctrl + V." 'Warning'; break }
@@ -124,3 +141,5 @@ if ($nums.Count) {
   if ($veces) { Avisar "Solicitudes TP · archivos pegados en $veces chat(s)" ("Listo." + $extra) }
   else { Avisar "Solicitudes TP · $($hallados.Count) archivo(s) copiados" ("No se pegaron solos: entra al chat y presiona Ctrl + V." + $extra) 'Warning' }
 }
+# Termina el proceso al finalizar
+[Environment]::Exit(0)
