@@ -10,6 +10,7 @@ const RUTAS = { bandeja: V.bandeja, panel, solicitud: V.detalle, asignar: V.asig
 const MENU = [['bandeja', '📥', 'Bandeja'], ['panel', '🗓️', 'Panel'], ['dashboard', '📊', 'Dashboard'], ['reportes', '📑', 'Reportes'], ['ajustes', '⚙️', 'Ajustes']];
 const root = () => $('#app');
 const VERSION_APP = '__V__';
+window.__VERSION_APP = VERSION_APP;
 const temaBtns = () => { const t = document.documentElement.dataset.tema === 'claro' ? 'claro' : 'oscuro';
   return `<div class="tema" role="group" aria-label="Tema"><button data-tema="oscuro" class="${t === 'oscuro' ? 'on' : ''}" title="Modo oscuro">🌙<span class="tt"> Oscuro</span></button><button data-tema="claro" class="${t === 'claro' ? 'on' : ''}" title="Modo claro">☀️<span class="tt"> Claro</span></button></div>`; };
 export function ponerTema(t) {
@@ -24,14 +25,16 @@ document.addEventListener('click', (e) => { const b = e.target.closest('.tema bu
 document.addEventListener('click', (e) => { const i = e.target.closest?.('input[type=date],input[type=time]'); if (i && i.showPicker) { try { i.showPicker(); } catch { /* */ } } });
 
 /* Aviso de nueva versión (igual que en las otras apps): compara la versión publicada con la cargada. */
+let posponerVersion = 0;
 async function revisarVersion() {
   if (VERSION_APP.startsWith('__')) return; // copia local sin versionar
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) return;
     const { version } = await r.json();
-    if (version && version !== VERSION_APP && !document.getElementById('aviso-version')) {
+    if (version && version !== VERSION_APP && !document.getElementById('aviso-version') && Date.now() > posponerVersion) {
       const d = document.createElement('div');
+      document.getElementById('aviso-instalar')?.remove();
       d.id = 'aviso-version'; d.className = 'aviso-version'; d.setAttribute('role', 'status');
       d.innerHTML = '<span>✨ Hay una nueva versión de la aplicación.</span><button class="btn">Actualizar</button><button class="x" aria-label="Cerrar">×</button>';
       document.body.appendChild(d);
@@ -39,12 +42,16 @@ async function revisarVersion() {
         try { const regs = await navigator.serviceWorker?.getRegistrations?.(); await Promise.all((regs || []).map((g) => g.update())); } catch { /* */ }
         location.reload();
       };
-      d.querySelector('.x').onclick = () => d.remove();
+      // Si se cierra con ×, vuelve a aparecer en 10 minutos para no olvidar actualizar
+      d.querySelector('.x').onclick = () => { d.remove(); posponerVersion = Date.now() + 10 * 6e4; };
     }
   } catch { /* sin conexión */ }
 }
-setInterval(revisarVersion, 5 * 60 * 1000);
+// Se revisa cada minuto (version.json pesa unos bytes), al volver a la app y al enfocar la ventana (app instalada en Windows)
+setInterval(() => { if (!document.hidden) revisarVersion(); }, 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarVersion(); });
+window.addEventListener('focus', revisarVersion);
+window.addEventListener('online', revisarVersion);
 
 function marco() {
   root().innerHTML = `

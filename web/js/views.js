@@ -299,7 +299,8 @@ export function ajustes() {
         <p>💻 <b>Windows:</b> en Edge o Chrome se instala como aplicación (menú Inicio y barra de tareas).</p>
         <p>📱 <b>Android:</b> <a href="https://github.com/sinoheugarte/Pacifico-Solicitudes-TP/releases/download/android/SolicitudesTP.apk" rel="noopener">descargar SolicitudesTP.apk</a>.</p>
         <p>🍎 <b>iPhone:</b> abre esta página en Safari → Compartir → <b>Agregar a inicio</b>.</p>
-        <div class="fila"><button class="btn b-instalar">📲 Instalar en este dispositivo</button></div></div>
+        <div class="fila"><button class="btn b-instalar">📲 Instalar en este dispositivo</button></div>
+        <p class="sutil" style="margin-top:12px">Versión de la app: <b>${esc(window.__VERSION_APP || '')}</b> · se revisa cada minuto si hay una nueva.</p></div>
     </div>`;
   $('[data-guardar]').onclick = () => { const n = { ...c }; $$('[data-cfg]').forEach((i) => { n[i.dataset.cfg] = i.value.trim(); }); G.setCfg(n); toast('Ajustes guardados. Vuelve a iniciar sesión.'); };
   $('[data-modo]').onclick = () => window.dispatchEvent(new CustomEvent('cambiar-modo'));
