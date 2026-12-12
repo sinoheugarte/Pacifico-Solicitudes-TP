@@ -64,14 +64,17 @@ const CSS = `
 `;
 
 /* ============================== banda sonora ============================== */
+// Teléfonos y app Android: menos carga para que la música y la animación no se traben
+const LIVIANO = !!window.Capacitor?.isNativePlatform?.() || matchMedia('(pointer: coarse)').matches;
 function crearAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
-  try { return AC ? new AC() : null; } catch { return null; }
+  // latencyHint "playback": búfer de audio más grande → sin cortes aunque el procesador esté ocupado con la animación
+  try { return AC ? new AC({ latencyHint: 'playback' }) : null; } catch { try { return new AC(); } catch { return null; } }
 }
 function banda(C) {
   const out = C.createDynamicsCompressor(); out.threshold.value = -14; out.ratio.value = 4; out.knee.value = 10; out.connect(C.destination);
   const master = C.createGain(); master.gain.value = 1.0; master.connect(out);
-  const rev = C.createConvolver(); const len = C.sampleRate * 3, buf = C.createBuffer(2, len, C.sampleRate);
+  const rev = C.createConvolver(); const len = Math.round(C.sampleRate * (LIVIANO ? 1.6 : 3)), buf = C.createBuffer(2, len, C.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2); }
   rev.buffer = buf; const wet = C.createGain(); wet.gain.value = 0.32; rev.connect(wet); wet.connect(master);
   const ruido = C.createBuffer(1, C.sampleRate * 2, C.sampleRate); { const d = ruido.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
@@ -115,7 +118,7 @@ function banda(C) {
       if (ms > T.form) { plato(tq + b / 4, 0.06); plato(tq + 3 * b / 4, 0.06); }
       if (ms > T.ruta && (q === 1 || q === 3)) caja(tq);
     }
-    if (ms > T.form - 400) for (let i = 0; i < 8; i++) osc('square', ac[ARP[i]] * 4, tc + i * b / 2, b / 2, 0.045, { corte: 3800, envio: 0.4 });
+    if (ms > T.form - 400) for (let i = 0; i < 8; i++) osc('square', ac[ARP[i]] * 4, tc + i * b / 2, b / 2, 0.045, { corte: 3800, envio: LIVIANO ? 0 : 0.4 });
     if (ms > T.ruta) for (let i = 0; i < 4; i++) { const f = MEL[(k * 4 + i) % MEL.length]; osc('sawtooth', f, tc + i * b, b * 0.95, 0.07, { corte: 4200, envio: 0.5 }); osc('sine', f * 2, tc + i * b, b * 0.9, 0.03); }
   }
   osc('square', 1046.5, s(T.sello), 0.25, 0.25, { envio: 0.6 }); bombo(s(T.sello), 1); ruidoN(s(T.sello), 0.5, 0.4, 'lowpass', 3000);
@@ -129,11 +132,11 @@ function banda(C) {
 /* ============================== escena en canvas ============================== */
 function escena(cv) {
   const x = cv.getContext('2d'); let w, h, dpr, raf; const t0 = performance.now();
-  const tam = () => { dpr = Math.min(2, devicePixelRatio || 1); w = cv.width = innerWidth * dpr; h = cv.height = innerHeight * dpr; };
+  const tam = () => { dpr = LIVIANO ? 1 : Math.min(2, devicePixelRatio || 1); w = cv.width = innerWidth * dpr; h = cv.height = innerHeight * dpr; };
   tam(); addEventListener('resize', tam);
   const R = Math.random;
-  const est = Array.from({ length: 260 }, () => ({ x: R(), y: R(), z: R(), a: R() * 7 }));
-  const big = Array.from({ length: 420 }, () => ({ an: R() * Math.PI * 2, v: 0.2 + R() * 0.8, c: ['#38bdf8', '#818cf8', '#22d3ee', '#f0abfc', '#ffffff'][Math.floor(R() * 5)] }));
+  const est = Array.from({ length: LIVIANO ? 140 : 260 }, () => ({ x: R(), y: R(), z: R(), a: R() * 7 }));
+  const big = Array.from({ length: LIVIANO ? 220 : 420 }, () => ({ an: R() * Math.PI * 2, v: 0.2 + R() * 0.8, c: ['#38bdf8', '#818cf8', '#22d3ee', '#f0abfc', '#ffffff'][Math.floor(R() * 5)] }));
   const fuegos = [];
   const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
   const ease = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
@@ -271,9 +274,21 @@ function escena(cv) {
     // postes de alumbrado (paralaje 1, mismo plano que la vereda)
     for (let wx = 300 * u; wx < L; wx += 520 * u) {
       const px = wx - cam; if (px < -100 * u || px > w + 100 * u) continue;
+      // poste y brazo
       x.fillStyle = '#475569'; x.fillRect(px, gy - 260 * u, 6 * u, 220 * u); x.fillRect(px, gy - 260 * u, 60 * u, 6 * u);
-      const lg = x.createRadialGradient(px + 56 * u, gy - 250 * u, 0, px + 56 * u, gy - 250 * u, 200 * u); lg.addColorStop(0, `rgba(254,240,138,${0.45 * (1 - amanecer)})`); lg.addColorStop(1, 'rgba(254,240,138,0)');
-      x.fillStyle = lg; x.fillRect(px - 150 * u, gy - 460 * u, 420 * u, 460 * u);
+      const on = 1 - amanecer * 0.55, lx = px + 56 * u, ly = gy - 248 * u; // encendidas toda la noche; al amanecer bajan un poco
+      // cono de luz hasta la pista
+      const cono = x.createLinearGradient(0, ly, 0, gy + 60 * u); cono.addColorStop(0, `rgba(254,240,138,${0.42 * on})`); cono.addColorStop(1, 'rgba(254,240,138,0)');
+      x.fillStyle = cono; x.beginPath(); x.moveTo(lx - 16 * u, ly); x.lineTo(lx + 16 * u, ly); x.lineTo(lx + 120 * u, gy + 60 * u); x.lineTo(lx - 120 * u, gy + 60 * u); x.closePath(); x.fill();
+      // charco de luz en el suelo
+      const pz = x.createRadialGradient(lx, gy + 30 * u, 0, lx, gy + 30 * u, 140 * u); pz.addColorStop(0, `rgba(254,240,138,${0.32 * on})`); pz.addColorStop(1, 'rgba(254,240,138,0)');
+      x.fillStyle = pz; x.fillRect(lx - 140 * u, gy - 30 * u, 280 * u, 120 * u);
+      // halo alrededor de la lámpara
+      const lg = x.createRadialGradient(lx, ly, 0, lx, ly, 90 * u); lg.addColorStop(0, `rgba(255,251,214,${0.85 * on})`); lg.addColorStop(0.25, `rgba(254,240,138,${0.45 * on})`); lg.addColorStop(1, 'rgba(254,240,138,0)');
+      x.fillStyle = lg; x.fillRect(lx - 90 * u, ly - 90 * u, 180 * u, 180 * u);
+      // carcasa y foco encendido
+      x.fillStyle = '#334155'; x.beginPath(); x.moveTo(lx - 18 * u, ly - 8 * u); x.lineTo(lx + 18 * u, ly - 8 * u); x.lineTo(lx + 12 * u, ly); x.lineTo(lx - 12 * u, ly); x.closePath(); x.fill();
+      x.fillStyle = `rgba(255,253,231,${0.75 + 0.25 * on})`; x.beginPath(); x.ellipse(lx, ly + 1 * u, 11 * u, 4 * u, 0, 0, Math.PI * 2); x.fill();
     }
     // almacén de salida (inicio del recorrido)
     const ax = 120 * u - cam;
