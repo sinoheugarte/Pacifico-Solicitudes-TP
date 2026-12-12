@@ -208,6 +208,19 @@ const pc = () => !esNativa() && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigat
 const copiar = async (t) => { try { return await Promise.race([navigator.clipboard.writeText(t).then(() => true), new Promise((ok) => setTimeout(() => ok(false), 1200))]); } catch { return false; } };
 const abrirWa = (texto) => { if (pc()) location.href = `whatsapp://send?text=${encodeURIComponent(texto)}`; else window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank'); };
 
+/* Compartir del sistema (Windows / teléfono). navigator.share exige el gesto del usuario "fresco": se llama primero,
+   sin esperar nada antes (copiar al portapapeles antes lo invalidaba y el botón no hacía nada). */
+async function compartirSistema(f, rep, texto) {
+  let p;
+  try { p = navigator.share({ files: [f], title: rep.titulo }); } catch (e) { p = Promise.reject(e); }
+  if (pc()) toast('Elige WhatsApp y el contacto. El mensaje con el resumen quedó copiado: pégalo con Ctrl + V si quieres.');
+  copiar(texto);
+  try { await p; } catch (e) {
+    if (e?.name === 'AbortError') return; // cerró la ventana sin elegir
+    toast(`El sistema no permitió compartir este archivo (${e?.message || e}). Usa "Descargar" y adjúntalo en el chat.`, true);
+  }
+}
+
 async function whatsapp(rep, formato, m) {
   const texto = textoResumen(rep);
   if (!formato) { abrirWa(texto); return; }
@@ -227,12 +240,7 @@ async function whatsapp(rep, formato, m) {
   // Excel y PowerPoint en PC no pasan por el compartir de Windows: para ellos queda el panel con el ayudante.
   const oficina = formato === 'excel' || formato === 'ppt';
   let puede = false; try { puede = (!pc() || !oficina) && !!navigator.canShare?.({ files: [f] }); } catch { /* */ }
-  if (puede) {
-    await copiar(texto);
-    if (pc()) toast('Elige WhatsApp y el contacto. El mensaje quedó copiado: pégalo con Ctrl + V si quieres.');
-    try { await navigator.share({ files: [f], title: rep.titulo }); } catch { /* cancelado */ }
-    return;
-  }
+  if (puede) { await compartirSistema(f, rep, texto); return; }
   if (!pc()) { // celular cuyo navegador no comparte este tipo de archivo: se descarga y se abre el chat con el mensaje
     descargarBlob(arch.blob, arch.nombre); abrirWa(texto);
     toast('Se descargó el archivo: en el chat toca 📎 › Documento y elígelo de Descargas.'); return;
@@ -252,7 +260,7 @@ async function whatsapp(rep, formato, m) {
   fila.addEventListener('dragstart', (e) => { e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('DownloadURL', `${arch.blob.type || 'application/octet-stream'}:${arch.nombre}:${url}`); });
   caja.querySelector('[data-wa-abrir]').onclick = () => abrirWa(texto);
   caja.querySelector('[data-wa-bajar]').onclick = () => descargarBlob(arch.blob, arch.nombre);
-  caja.querySelector('[data-wa-win]')?.addEventListener('click', async () => { await copiar(texto); try { await navigator.share({ files: [f], title: rep.titulo }); } catch { /* cancelado */ } });
+  caja.querySelector('[data-wa-win]')?.addEventListener('click', () => compartirSistema(f, rep, texto));
   caja.querySelector('[data-wa-pegar]').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
     try {
@@ -289,6 +297,7 @@ async function correo(rep, formato, para) {
 const BTN = [['excel', '📊', 'Excel'], ['ppt', '📽️', 'PowerPoint'], ['pdf', '📄', 'PDF'], ['html', '🌐', 'HTML']];
 /** Menú de exportar / compartir para cualquier reporte. */
 export async function menu(rep) {
+  recurso('css/app.css'); recurso('vendor/chart.umd.js'); // precarga: el HTML se arma al instante al compartir
   await modal({
     titulo: `Exportar y compartir · ${rep.titulo}`, ok: null, cancelar: 'Cerrar', ancho: true,
     cuerpo: `<div class="exp">
