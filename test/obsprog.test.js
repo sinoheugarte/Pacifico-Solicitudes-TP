@@ -46,3 +46,19 @@ test('caso real 1468: indicaciones "RETIRARA n CONTENEDORES <día dd/mm>" y "con
   assert.deepEqual(r.slice(0, 6), ['2026-12-14 08:00 1 0/1', '2026-12-14 08:40 1 0/1', '2026-12-14 09:20 1 0/1', '2026-12-14 10:00 1 0/1', '2026-12-14 10:40 1 0/1', '2026-12-14 11:20 1 0/1']);
   assert.equal(r.length, 12);
 });
+
+test('"(02*40HQ) 15.12.2026 (03*40HQ) 16.12.2026": cantidad y tipo antes de la fecha con puntos', () => {
+  assert.deepEqual(res(programacionObs('(02*40HQ) 15.12.2026 (03*40HQ) 16.12.2026', new Date(2026, 11, 13), { c40: 5, horaBase: '08:00' })),
+    ['2026-12-15 08:00 2 0/2', '2026-12-16 08:00 3 0/3']);
+  // el tipo escrito manda aunque la orden tenga 20' y 40'
+  assert.deepEqual(res(programacionObs('(1*20ST) 15.12.2026 (2 x 40HC) 16.12.2026', new Date(2026, 11, 13), { c20: 1, c40: 2 })),
+    ['2026-12-15 Sin hora 1 1/0', '2026-12-16 Sin hora 2 0/2']);
+  // una hora con punto no es fecha
+  assert.deepEqual(programacionObs('Ingreso 08.30 am a planta', new Date(2026, 11, 13)), []);
+});
+
+test('caso real 1403: "02*40HQ Se entrega el 11.11.2026 / 01*20 ST y 01*40HQ Se entrega el 12.11.2026"', () => {
+  const obs = '02*40HQ Se entrega el 11.11.2026 \n01*20 ST y 01*40HQ Se entrega el 12.11.2026\n\nDevolucion de vacios en DPW Callao y Rans';
+  assert.deepEqual(res(programacionObs(obs, new Date(2026, 10, 4), { c20: 1, c40: 3, horaBase: '07:00' })),
+    ['2026-11-11 07:00 2 0/2', '2026-11-12 07:00 2 1/1']);
+});

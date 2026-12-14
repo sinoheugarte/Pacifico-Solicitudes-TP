@@ -70,6 +70,8 @@ function programadas() {
     }
     // 2) Si no, la programación escrita en Observaciones (fechas, horas y cantidades)
     if (!partes.length) partes = programacionObs(s.obs, ref, { c20: o.c20, c40: o.c40, ct, horaBase: o.hora }).map((x) => ({ ...x, transp: o.transp, fuente: 'Observaciones' }));
+    // 3) A veces la programación viene en el campo Local: "(02*40HQ RETIRO 26.11.2026) P.A.: …"
+    if (!partes.length) partes = programacionObs(s.local, ref, { c20: o.c20, c40: o.c40, ct, horaBase: o.hora }).map((x) => ({ ...x, transp: o.transp, fuente: 'Local' }));
     if (!partes.length) return [conAjuste({ ...o, clave: `${s.id}#0` })];
     partes.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora));
     return partes.map((p, i) => conAjuste({ ...o, clave: `${s.id}#${i + 1}`, fecha: p.fecha, hora: p.hora, c20: p.c20, c40: p.c40, transp: p.transp, fuente: p.fuente, parte: `${i + 1}/${partes.length}`, viajes: p.n }));
