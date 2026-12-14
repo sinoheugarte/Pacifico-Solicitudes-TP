@@ -7,6 +7,7 @@ export const state = {
   transportistas: [],
   manuales: [],      // programación ingresada a mano en el Panel
   coloresCliente: {}, // colores elegidos por cliente (Panel)
+  ajustesProg: {},    // órdenes del Forms movidas / editadas / canceladas en el Panel
   autorizados: [],
   cargado: null,
 };

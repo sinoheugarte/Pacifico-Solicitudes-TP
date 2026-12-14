@@ -472,3 +472,21 @@ body.sin-exportar [data-exp]{display:none!important}
 /* Ventanas largas: encabezado y botones siempre a la vista; solo el contenido se desplaza */
 .modal{display:flex;flex-direction:column;overflow:hidden}.modal-cuerpo{overflow:auto;flex:1 1 auto;min-height:0}.modal header,.modal footer{flex:none}
 @media (min-width:700px){.u-gr{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}.u-gr legend{grid-column:1/-1}}
+
+/* ---------- Panel: mover, editar y cancelar órdenes ---------- */
+.ord{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ord-ed{position:absolute;top:4px;right:4px;width:24px;height:24px;display:grid;place-items:center;border-radius:7px;font-size:13px;font-weight:800;
+  background:rgba(0,0,0,.28);color:#fff;opacity:0;transition:opacity .15s,background .15s;cursor:pointer;z-index:1}
+.ord:hover .ord-ed,.ord:focus-visible .ord-ed{opacity:1}.ord-ed:hover{background:rgba(0,0,0,.5)}
+@media (hover:none){.ord-ed{opacity:.9}}
+.ord:has(.parte) .ord-ed{top:auto;bottom:4px}
+.ord sup{font-size:11px;opacity:.85}
+.ord.cancel{background:repeating-linear-gradient(135deg,#6b7280 0 10px,#5b6270 10px 20px);box-shadow:none;color:#e5e7eb}
+.ord.cancel b,.ord.cancel span,.ord.cancel small{text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.85}
+.ord em.cancelado{display:inline-block;font-style:normal;font-size:10px;font-weight:900;letter-spacing:.08em;padding:2px 7px;border-radius:6px;background:#111827;color:#f9fafb;margin-bottom:3px}
+.ord-fantasma{position:fixed!important;z-index:500;pointer-events:none;transform:rotate(2deg) scale(1.04)!important;box-shadow:0 18px 40px -10px rgba(0,0,0,.7)!important;opacity:.95;margin:0}
+.ord.ord-origen{opacity:.3!important}
+body.arrastrando,body.arrastrando *{cursor:grabbing!important}
+.cal td.destino{background:rgba(56,189,248,.18)!important;box-shadow:inset 0 0 0 2px #38bdf8}
+.u-ch{display:flex;gap:9px;align-items:flex-start;cursor:pointer}
+.cal tfoot th{z-index:2}.cal tfoot th.h{z-index:3}

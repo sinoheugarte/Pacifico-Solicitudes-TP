@@ -3,7 +3,7 @@
 // Incluye leyenda de colores, conteo y proyección por día, y programación ingresada a mano.
 import { state, esc, $, $$, isoDia, fecha, toast, modal, grafico, destruirGraficos, tituloConExp, BTN_EXP } from './core.js?v=__V__';
 import { puede as permiso } from './usuarios.js?v=__V__';
-import { cambiarManuales, cambiarProg } from './datos.js?v=__V__';
+import { cambiarManuales, cambiarProg, cambiarAjuste } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
 import { programacionObs } from './obsprog.js?v=__V__';
 
@@ -47,6 +47,15 @@ const cant = (v) => { const n = parseInt(String(v ?? '').replace(/[^\d]/g, ''), 
 const conts = (o) => (o.tipo === 'CT' ? [o.c20 ? `${o.c20}×20'` : '', o.c40 ? `${o.c40}×40'` : ''].filter(Boolean) : []);
 const tipo = (t) => (/suelta|^cs$/i.test(String(t)) ? 'CS' : /conten|^ct$/i.test(String(t)) ? 'CT' : String(t || '').slice(0, 3).toUpperCase());
 
+/** Aplica a una orden del Forms lo cambiado en el Panel (fecha/hora movida, transportista, contenedores, cancelación). */
+function conAjuste(o) {
+  const a = (state.ajustesProg || {})[o.clave];
+  if (!a) return o;
+  return { ...o, original: { fecha: o.fecha, hora: o.hora, c20: o.c20, c40: o.c40, transp: o.transp }, ajuste: a,
+    fecha: a.fecha ? new Date(`${a.fecha}T00:00`) : o.fecha, hora: a.hora !== undefined ? hora(a.hora) : o.hora,
+    c20: a.c20 ?? o.c20, c40: a.c40 ?? o.c40, transp: a.transp ?? o.transp, cancelado: !!a.cancelado, motivoCancel: a.motivo || '' };
+}
+
 /** Todas las órdenes programadas: las del Forms (excepto rechazadas) y las ingresadas a mano. */
 function programadas() {
   const deForms = state.solicitudes.filter((s) => s.fechaServ && !['RECHAZADA', 'SIN REGISTRO'].includes(s.estado)).flatMap((s) => {
@@ -61,11 +70,11 @@ function programadas() {
     }
     // 2) Si no, la programación escrita en Observaciones (fechas, horas y cantidades)
     if (!partes.length) partes = programacionObs(s.obs, ref, { c20: o.c20, c40: o.c40, ct, horaBase: o.hora }).map((x) => ({ ...x, transp: o.transp, fuente: 'Observaciones' }));
-    if (!partes.length) return [o];
+    if (!partes.length) return [conAjuste({ ...o, clave: `${s.id}#0` })];
     partes.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora));
-    return partes.map((p, i) => ({ ...o, fecha: p.fecha, hora: p.hora, c20: p.c20, c40: p.c40, transp: p.transp, fuente: p.fuente, parte: `${i + 1}/${partes.length}`, viajes: p.n }));
+    return partes.map((p, i) => conAjuste({ ...o, clave: `${s.id}#${i + 1}`, fecha: p.fecha, hora: p.hora, c20: p.c20, c40: p.c40, transp: p.transp, fuente: p.fuente, parte: `${i + 1}/${partes.length}`, viajes: p.n }));
   });
-  const man = (state.manuales || []).filter((m) => m.fecha).map((m) => ({ ...m, origen: 'manual', hora: hora(m.hora), cliente: normCli(m.cliente), tipo: tipo(m.tipo), c20: cant(m.c20), c40: cant(m.c40) }));
+  const man = (state.manuales || []).filter((m) => m.fecha).map((m) => ({ ...m, origen: 'manual', clave: `m:${m.id}`, hora: hora(m.hora), cliente: normCli(m.cliente), tipo: tipo(m.tipo), c20: cant(m.c20), c40: cant(m.c40), transp: m.transp || '', cancelado: !!m.cancelado, motivoCancel: m.motivo || '' }));
   return [...deForms, ...man];
 }
 
@@ -78,26 +87,30 @@ export function panel() {
   const claves = dias.map(isoDia);
   const todas = programadas();
   const enRango = todas.filter((o) => claves.includes(isoDia(o.fecha)));
+  const activas = enRango.filter((o) => !o.cancelado); // las canceladas se ven (en gris) pero no se cuentan
   const horas = [...new Set(enRango.map((o) => o.hora))].sort((a, b) => (a === 'Sin hora') - (b === 'Sin hora') || a.localeCompare(b));
   const celda = {}; enRango.forEach((o) => { const k = `${isoDia(o.fecha)}|${o.hora}`; (celda[k] = celda[k] || []).push(o); });
   const unicas = (l) => new Set(l.map((o) => `${o.origen}:${o.id}`)).size; // una orden repartida en varios retiros cuenta una vez
-  const porDia = Object.fromEntries(claves.map((k) => [k, unicas(enRango.filter((o) => isoDia(o.fecha) === k))]));
+  const porDia = Object.fromEntries(claves.map((k) => [k, unicas(activas.filter((o) => isoDia(o.fecha) === k))]));
   const clientes = [...new Set(enRango.map((o) => o.cliente))].sort();
-  const totDia = (k) => { const l = enRango.filter((o) => isoDia(o.fecha) === k);
+  const totDia = (k) => { const l = activas.filter((o) => isoDia(o.fecha) === k);
     return { ord: unicas(l), c20: l.reduce((x, o) => x + (o.tipo === 'CT' ? o.c20 : 0), 0), c40: l.reduce((x, o) => x + (o.tipo === 'CT' ? o.c40 : 0), 0), cs: l.filter((o) => o.tipo === 'CS').length }; };
   const totR = claves.reduce((t, k) => { const d = totDia(k); return { ord: t.ord + d.ord, c20: t.c20 + d.c20, c40: t.c40 + d.c40, cs: t.cs + d.cs }; }, { ord: 0, c20: 0, c40: 0, cs: 0 });
-  totR.ord = unicas(enRango); // en el rango, cada orden una sola vez aunque tenga retiros en varios días
+  totR.ord = unicas(activas); // en el rango, cada orden una sola vez aunque tenga retiros en varios días
   // proyección (desde hoy, próximos 14 días, sin importar el rango visible)
   const prox = Array.from({ length: 14 }, (_, i) => isoDia(new Date(hoy.getTime() + i * 864e5)));
-  const cuenta = (k) => unicas(todas.filter((o) => isoDia(o.fecha) === k));
+  const cuenta = (k) => unicas(todas.filter((o) => !o.cancelado && isoDia(o.fecha) === k));
   const proyeccion = prox.map((k) => [k, cuenta(k)]);
   const pico = proyeccion.reduce((m, x) => (x[1] > m[1] ? x : m), ['', 0]);
   const sem = proyeccion.slice(0, 7).reduce((a, x) => a + x[1], 0);
   const puede = permiso('programar');
   const chip = (o) => {
-    const c = colorCliente(o.cliente);
-    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}${o.parte ? ` · retiro ${o.parte} según ${o.fuente}` : ''}`)}">
-      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
+    const c = o.cancelado ? '#6b7280' : colorCliente(o.cliente);
+    const tit = `N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}${o.parte ? ` · retiro ${o.parte} según ${o.fuente}` : ''}${o.cancelado ? ` · CANCELADO${o.motivoCancel ? `: ${o.motivoCancel}` : ''}` : ''}${o.ajuste ? ' · modificada en el Panel' : ''}${puede ? ' · arrastra para moverla de fecha u hora; ✎ para editar' : ''}`;
+    return `<button class="ord${o.origen === 'manual' ? ' man' : ''}${o.cancelado ? ' cancel' : ''}${o.ajuste ? ' aj' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" data-k="${esc(o.clave)}" title="${esc(tit)}">
+      ${puede ? '<span class="ord-ed" data-ed role="button" aria-label="Editar programación">✎</span>' : ''}
+      ${o.cancelado ? '<em class="cancelado">CANCELADO</em>' : ''}
+      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.ajuste && !o.cancelado ? ' <sup title="Modificada en el Panel">✱</sup>' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
   };
   $('#vista').innerHTML = `
     <section class="hero"><div>${tituloConExp('Panel de programación')}<p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
@@ -111,7 +124,7 @@ export function panel() {
       <span class="sep"></span>
       ${puede ? '<button class="btn" data-nueva>＋ Programar orden</button>' : ''}${BTN_EXP}
     </div>
-    <div class="leyenda">${clientes.length ? clientes.map((c) => `<span class="ley${puede ? ' edit' : ''}" data-cli="${esc(c)}" title="${puede ? 'Cambiar el color de este cliente' : ''}"><i style="background:${colorCliente(c)}"></i>${esc(c)}</span>`).join('') : '<span class="sutil">Sin órdenes en este rango</span>'}<span class="sutil ley-x">CS = carga suelta · CT = contenerizada · ✍ = ingresada a mano</span></div>
+    <div class="leyenda">${clientes.length ? clientes.map((c) => `<span class="ley${puede ? ' edit' : ''}" data-cli="${esc(c)}" title="${puede ? 'Cambiar el color de este cliente' : ''}"><i style="background:${colorCliente(c)}"></i>${esc(c)}</span>`).join('') : '<span class="sutil">Sin órdenes en este rango</span>'}<span class="sutil ley-x">CS = carga suelta · CT = contenerizada · ✍ = ingresada a mano · ✱ = modificada en el Panel${puede ? ' · arrastra una orden para moverla' : ''}</span></div>
     <div class="pnl-tabla"><table class="cal">
       <thead><tr><th class="h">Horario</th>${dias.map((d, i) => { const k = claves[i]; const esHoy = k === isoDia(hoy);
         return `<th class="${esHoy ? 'hoy' : d < hoy ? 'pas' : ''}"><span>${DIAS[d.getDay()]}</span><b>${fecha(d).slice(0, 5)}</b><em>${porDia[k]} ord.</em></th>`; }).join('')}</tr></thead>
@@ -138,10 +151,13 @@ export function panel() {
     inp.click();
   });
   $('.cal tbody').addEventListener('click', (e) => {
+    if (arrastreReciente) return; // fue un arrastre, no un clic
     const b = e.target.closest('.ord');
+    if (b && e.target.closest('[data-ed]')) { e.stopPropagation(); editarOrden(todas.find((o) => o.clave === b.dataset.k)); return; }
     if (b) { const [org, id] = b.dataset.o.split(':'); if (org === 'forms') location.hash = `#/solicitud?id=${id}`; else if (puede) editar(state.manuales.find((m) => m.id === id)); return; }
     const td = e.target.closest('td[data-f]'); if (td && puede) editar({ fecha: td.dataset.f, hora: td.dataset.h === 'Sin hora' ? '' : td.dataset.h });
   });
+  if (puede) arrastrar($('.cal tbody'), todas);
   grafico($('#gProy'), { type: 'bar', data: { labels: proyeccion.map(([k]) => `${DIAS[new Date(`${k}T00:00`).getDay()]} ${k.slice(8, 10)}/${k.slice(5, 7)}`),
     datasets: [{ data: proyeccion.map(([, v]) => v), backgroundColor: proyeccion.map((x, i) => (i === 0 ? '#f59e0b' : x === pico ? '#f472b6' : '#38bdf8')), borderRadius: 8 }] },
     options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
@@ -150,8 +166,8 @@ export function panel() {
     kpis: [['Órdenes en el rango', totR.ord], ['Contenedores', `${totR.c20 + totR.c40} (${totR.c20}×20' · ${totR.c40}×40')`], ['Carga suelta', totR.cs], ['Hoy', cuenta(prox[0])], ['Próximos 7 días', sem], ['Clientes', clientes.length]],
     graficos: [$('#gProy')],
     vista: `${$('.leyenda')?.outerHTML || ''}${$('.pnl-tabla')?.outerHTML || ''}`, // calendario tal como se ve
-    tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', "Cont. 20'", "Cont. 40'", 'Transportista', 'Origen', 'Estado'],
-      filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.c20 || '', o.c40 || '', o.transp || '', o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada']) },
+    tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', "Cont. 20'", "Cont. 40'", 'Transportista', 'Origen', 'Estado', 'Programación'],
+      filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.c20 || '', o.c40 || '', o.transp || '', o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada', o.cancelado ? `Cancelado${o.motivoCancel ? `: ${o.motivoCancel}` : ''}` : o.ajuste ? 'Modificada en el Panel' : o.origen === 'manual' ? 'Ingresada a mano' : 'Según Forms']) },
   });
 }
 
@@ -170,14 +186,16 @@ async function editar(m = {}) {
       <label>Cont. 40' (cantidad)<input class="inp" type="number" min="0" name="c40" value="${esc(m.c40 || '')}"></label>
       <label>Fecha de servicio<input class="inp" type="date" name="fecha" value="${esc(f)}" required></label>
       <label>Horario<input class="inp" type="time" name="hora" value="${esc(m.hora && m.hora !== 'Sin hora' ? m.hora : '')}"></label>
+      <label class="ancho">Transportista<input class="inp" name="transp" list="pnlTr" value="${esc(m.transp || '')}" placeholder="(opcional)">${listaTransp()}</label>
       <label class="ancho">Nota (opcional)<input class="inp" name="nota" value="${esc(m.nota || '')}"></label>
+      ${nueva ? '' : `<label class="ancho u-ch"><input type="checkbox" name="cancelado" ${m.cancelado ? 'checked' : ''}><span>Orden <b>cancelada</b> (se ve en gris y no se cuenta)</span></label>`}
       ${nueva ? '' : '<button type="button" class="btn rojo ancho" data-borrar>🗑 Eliminar esta orden</button>'}</div>`,
     alAbrir: (el) => el.querySelector('[data-borrar]')?.addEventListener('click', async () => {
       if (!confirm(`¿Eliminar la orden ${m.orden} de la programación?`)) return;
       try { await cambiarManuales((l) => l.filter((x) => x.id !== m.id)); el.querySelector('.x').click(); toast('Orden eliminada'); panel(); } catch (e) { toast(e.message, true); }
     }),
     onOk: (el) => {
-      const v = Object.fromEntries([...el.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim()]));
+      const v = Object.fromEntries([...el.querySelectorAll('[name]')].map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value.trim()]));
       if (!v.orden || !v.cliente || !v.fecha) throw new Error('Completa N° Orden, Cliente y Fecha');
       return { ...v, cliente: normCli(v.cliente) };
     },
@@ -188,4 +206,121 @@ async function editar(m = {}) {
     await cambiarManuales((l) => (nueva ? [...l, item] : l.map((x) => (x.id === m.id ? item : x))));
     toast(nueva ? `Orden ${r.orden} programada ✓` : 'Cambios guardados ✓'); panel();
   } catch (e) { toast(e.message, true); }
+}
+
+const listaTransp = () => `<datalist id="pnlTr">${[...new Set([...(state.transportistas || []).map((t) => t.nombre || t), ...state.solicitudes.flatMap((x) => x.transportistas || [])].filter(Boolean))].sort().map((t) => `<option value="${esc(t)}">`).join('')}</datalist>`;
+
+/** Editar una orden del calendario: las del Forms guardan un ajuste (sin tocar el Forms ni el Excel); las manuales se editan. */
+async function editarOrden(o) {
+  if (!o) return;
+  if (o.origen === 'manual') { editar(state.manuales.find((m) => m.id === o.id)); return; }
+  const org = o.original || o, ct = o.tipo === 'CT';
+  const r = await modal({
+    titulo: `Orden ${o.orden}${o.parte ? ` · retiro ${o.parte}` : ''} · ${o.cliente}`, ok: 'Guardar cambios', ancho: true,
+    cuerpo: `<p class="sutil" style="margin:0 0 12px">Los cambios quedan solo en la programación del Panel (no modifican el Forms, el Excel ni los correos ya enviados).
+        Según el Forms: <b>${fecha(org.fecha)} ${esc(org.hora)}</b>${ct ? ` · ${org.c20 || 0}×20' · ${org.c40 || 0}×40'` : ''}${org.transp ? ` · ${esc(org.transp)}` : ''}.</p>
+      <div class="form2">
+      <label>Fecha de servicio<input class="inp" type="date" name="fecha" value="${isoDia(o.fecha)}" required></label>
+      <label>Horario<input class="inp" type="time" name="hora" value="${esc(o.hora !== 'Sin hora' ? o.hora : '')}"></label>
+      ${ct ? `<label>Cont. 20' (cantidad)<input class="inp" type="number" min="0" name="c20" value="${o.c20 || 0}"></label>
+      <label>Cont. 40' (cantidad)<input class="inp" type="number" min="0" name="c40" value="${o.c40 || 0}"></label>` : ''}
+      <label class="ancho">Transportista<input class="inp" name="transp" list="pnlTr" value="${esc(o.transp || '')}">${listaTransp()}</label>
+      <label class="ancho u-ch"><input type="checkbox" name="cancelado" ${o.cancelado ? 'checked' : ''}><span>Orden <b>cancelada</b> (se ve en gris con la palabra CANCELADO y no se cuenta en los totales)</span></label>
+      <label class="ancho" data-mot ${o.cancelado ? '' : 'hidden'}>Motivo de la cancelación (opcional)<input class="inp" name="motivo" value="${esc(o.motivoCancel || '')}"></label>
+      <div class="ancho fila" style="margin:0"><a class="btn sec" href="#/solicitud?id=${esc(o.id)}">📄 Ver la solicitud</a>${o.ajuste ? '<button type="button" class="btn sec" data-rest>↺ Volver a lo del Forms</button>' : ''}</div></div>`,
+    alAbrir: (el) => {
+      const ch = el.querySelector('[name=cancelado]'); ch.onchange = () => { el.querySelector('[data-mot]').hidden = !ch.checked; };
+      el.querySelector('a[href^="#/solicitud"]').addEventListener('click', () => el.querySelector('.x').click());
+      el.querySelector('[data-rest]')?.addEventListener('click', async () => {
+        try { await cambiarAjuste(o.clave, () => null); el.querySelector('.x').click(); toast(`Orden ${o.orden}: vuelve a lo programado en el Forms`); panel(); } catch (e) { toast(e.message, true); }
+      });
+    },
+    onOk: (el) => {
+      const v = Object.fromEntries([...el.querySelectorAll('[name]')].map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value.trim()]));
+      if (!v.fecha) throw new Error('Elige la fecha');
+      return v;
+    },
+  });
+  if (!r) return;
+  try {
+    await cambiarAjuste(o.clave, (a) => {
+      const n = { ...(a || {}), fecha: r.fecha, hora: r.hora, transp: r.transp, cancelado: r.cancelado, motivo: r.cancelado ? r.motivo : '' };
+      if (ct) { n.c20 = cant(r.c20); n.c40 = cant(r.c40); }
+      return n;
+    });
+    toast(r.cancelado ? `Orden ${o.orden} cancelada` : `Orden ${o.orden} actualizada ✓`); panel();
+  } catch (e) { toast(e.message, true); }
+}
+
+/** Mueve una orden a otra fecha/hora (al soltarla en otra celda). */
+async function moverOrden(o, f, h) {
+  const hh = h === 'Sin hora' ? '' : h;
+  if (isoDia(o.fecha) === f && o.hora === h) return;
+  try {
+    if (o.origen === 'manual') await cambiarManuales((l) => l.map((x) => (x.id === o.id ? { ...x, fecha: f, hora: hh, por: state.user?.email || '', actualizado: new Date().toISOString() } : x)));
+    else await cambiarAjuste(o.clave, (a) => ({ ...(a || {}), fecha: f, hora: hh }));
+    toast(`Orden ${o.orden} movida al ${f.slice(8, 10)}/${f.slice(5, 7)}${hh ? ` · ${hh}` : ''} ✓`);
+  } catch (e) { toast(e.message, true); }
+  panel();
+}
+
+/* Arrastrar y soltar: con el mouse se mantiene el clic y se arrastra; en el celular se mantiene presionada la orden
+   medio segundo y luego se arrastra (así el dedo sigue sirviendo para desplazar el calendario). Un clic sin mover
+   abre el detalle como siempre. */
+let arrastreReciente = false;
+let d = null, ctx = null; // arrastre en curso y calendario visible
+const celdaEn = (x, y) => document.elementFromPoint(x, y)?.closest?.('td[data-f]');
+function empezar() {
+  d.activo = true;
+  const r = d.el.getBoundingClientRect();
+  d.fantasma = d.el.cloneNode(true); d.fantasma.classList.add('ord-fantasma');
+  Object.assign(d.fantasma.style, { width: `${r.width}px`, left: `${r.left}px`, top: `${r.top}px` });
+  d.dx = d.x0 - r.left; d.dy = d.y0 - r.top;
+  document.body.appendChild(d.fantasma); d.el.classList.add('ord-origen'); document.body.classList.add('arrastrando');
+  navigator.vibrate?.(30);
+}
+function moverA(x, y) {
+  d.fantasma.style.left = `${x - d.dx}px`; d.fantasma.style.top = `${y - d.dy}px`;
+  const td = celdaEn(x, y);
+  if (td !== d.td) { d.td?.classList.remove('destino'); d.td = td; td?.classList.add('destino'); }
+  // desplaza el calendario cuando la orden se acerca a un borde
+  const caja = ctx?.caja; if (!caja) return;
+  const b = caja.getBoundingClientRect(), m = 50;
+  caja.scrollLeft += x > b.right - m ? 18 : x < b.left + m + 78 ? -18 : 0;
+  if (y > innerHeight - m) scrollBy(0, 18); else if (y < m) scrollBy(0, -18);
+}
+function soltar() {
+  if (!d) return;
+  clearTimeout(d.t);
+  if (d.activo) {
+    d.fantasma.remove(); d.el.classList.remove('ord-origen'); document.body.classList.remove('arrastrando'); d.td?.classList.remove('destino');
+    arrastreReciente = true; setTimeout(() => { arrastreReciente = false; }, 350);
+    const o = ctx?.todas.find((x) => x.clave === d.el.dataset.k);
+    if (o && d.td) moverOrden(o, d.td.dataset.f, d.td.dataset.h);
+  }
+  d = null;
+}
+addEventListener('pointermove', (e) => {
+  if (!d) return;
+  const lejos = Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 6;
+  if (!d.activo) { if (!lejos) return; if (d.tactil) { clearTimeout(d.t); d = null; return; } empezar(); } // en el celular, mover antes de tiempo = desplazar
+  e.preventDefault(); moverA(e.clientX, e.clientY);
+});
+addEventListener('pointerup', (e) => { if (d && !(d.tactil && d.activo)) soltar(); });
+addEventListener('pointercancel', () => { if (d && !d.activo) { clearTimeout(d.t); d = null; } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && d?.activo) { d.td?.classList.remove('destino'); d.td = null; soltar(); } });
+
+function arrastrar(tbody, todas) {
+  ctx = { todas, caja: tbody.closest('.pnl-tabla') };
+  tbody.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.ord');
+    if (!el || e.target.closest('[data-ed]') || e.button > 0) return;
+    d = { el, x0: e.clientX, y0: e.clientY, tactil: e.pointerType === 'touch', activo: false };
+    if (d.tactil) d.t = setTimeout(() => { if (d && !d.activo) empezar(); }, 450);
+    else e.preventDefault(); // sin seleccionar texto al arrastrar con el mouse
+  });
+  // En el celular el arrastre sigue los eventos táctiles (el navegador cancela los "pointer" al desplazar)
+  tbody.addEventListener('touchmove', (e) => { if (d?.activo) { e.preventDefault(); const t = e.touches[0]; moverA(t.clientX, t.clientY); } }, { passive: false });
+  tbody.addEventListener('touchend', (e) => { if (d?.activo) { e.preventDefault(); soltar(); } else if (d) { clearTimeout(d.t); d = null; } });
+  tbody.addEventListener('contextmenu', (e) => { if (e.target.closest('.ord')) e.preventDefault(); });
 }

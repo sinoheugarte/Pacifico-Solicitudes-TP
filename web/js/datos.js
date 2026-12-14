@@ -245,7 +245,8 @@ export async function cargar() {
 const ARCH_PROG = 'programacion.json';
 const revivir = (m) => ({ ...m, fecha: m.fecha ? new Date(`${m.fecha}T00:00`) : null });
 const plano = (m) => ({ ...m, fecha: m.fecha instanceof Date ? isoDia(m.fecha) : m.fecha });
-function aplicar(doc) { state.manuales = (doc?.items || []).map(revivir); state.coloresCliente = doc?.colores || {}; }
+// ajustes: cambios hechos en el Panel a las órdenes del Forms (mover, transportista, contenedores, cancelar), por clave "id#parte"
+function aplicar(doc) { state.manuales = (doc?.items || []).map(revivir); state.coloresCliente = doc?.colores || {}; state.ajustesProg = doc?.ajustes || {}; }
 async function cargarManuales() {
   if (state.demo) {
     try { const doc = JSON.parse(localStorage.getItem('pst_prog') || 'null') || { items: JSON.parse(localStorage.getItem('pst_manuales') || '[]'), colores: {} }; aplicar(doc); } catch { aplicar(null); }
@@ -255,8 +256,8 @@ async function cargarManuales() {
 }
 /** Aplica un cambio al documento { items, colores } con control de concurrencia (reintenta si otro usuario guardó antes). */
 export async function cambiarProg(fn) {
-  const limpio = (doc) => ({ items: (doc?.items || []).map(plano), colores: { ...(doc?.colores || {}) } });
-  if (state.demo) { const doc = fn(limpio({ items: state.manuales, colores: state.coloresCliente })); localStorage.setItem('pst_prog', JSON.stringify(doc)); aplicar(doc); return; }
+  const limpio = (doc) => ({ items: (doc?.items || []).map(plano), colores: { ...(doc?.colores || {}) }, ajustes: { ...(doc?.ajustes || {}) } });
+  if (state.demo) { const doc = fn(limpio({ items: state.manuales, colores: state.coloresCliente, ajustes: state.ajustesProg })); localStorage.setItem('pst_prog', JSON.stringify(doc)); aplicar(doc); return; }
   for (let intento = 0; intento < 3; intento++) {
     const { data, etag } = await G.leerJSON(ARCH_PROG);
     const doc = fn(limpio(data));
@@ -266,6 +267,12 @@ export async function cambiarProg(fn) {
   throw new Error('Otro usuario está editando la programación; intenta de nuevo.');
 }
 export const cambiarManuales = (fn) => cambiarProg((doc) => ({ ...doc, items: fn(doc.items) }));
+/** Cambia (o quita, con null) el ajuste de una orden automática del Panel. */
+export const cambiarAjuste = (clave, fn) => cambiarProg((doc) => {
+  const a = { ...doc.ajustes }; const v = fn(a[clave] || null);
+  if (v) a[clave] = { ...v, por: state.user?.email || '', actualizado: new Date().toISOString() }; else delete a[clave];
+  return { ...doc, ajustes: a };
+});
 
 /* ------------------------------ acciones ------------------------------ */
 const conexionActiva = () => { if (!state.demo && !G.getCfg().acciones) throw new Error('La conexión con Power Automate aún no está activa. Por ahora decide y asigna desde el correo.'); };
