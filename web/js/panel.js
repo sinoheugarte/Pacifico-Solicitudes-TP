@@ -168,9 +168,26 @@ export function panel() {
     kpis: [['Órdenes en el rango', totR.ord], ['Contenedores', `${totR.c20 + totR.c40} (${totR.c20}×20' · ${totR.c40}×40')`], ['Carga suelta', totR.cs], ['Hoy', cuenta(prox[0])], ['Próximos 7 días', sem], ['Clientes', clientes.length]],
     graficos: [$('#gProy')],
     vista: `${$('.leyenda')?.outerHTML || ''}${$('.pnl-tabla')?.outerHTML || ''}`, // calendario tal como se ve
+    // Excel: calendario horizontal (fechas en columnas, horarios en filas) como en la pantalla
+    calendario: {
+      dias: dias.map((d, i) => ({ iso: claves[i], dia: DIAS[d.getDay()].toUpperCase(), fecha: fecha(d).slice(0, 5), ord: porDia[claves[i]], hoy: claves[i] === isoDia(hoy) })),
+      horas,
+      leyenda: clientes.map((c) => [c, hex6(colorCliente(c))]),
+      celdas: Object.fromEntries(Object.entries(celda).map(([k, l]) => [k, l.map((o) => ({ orden: o.orden, parte: o.parte, cliente: o.cliente, color: hex6(colorCliente(o.cliente)),
+        detalle: [o.tipo, ...conts(o)].join(' · '), transp: o.transp, cancelado: o.cancelado, manual: o.origen === 'manual', ajustado: !!o.ajuste }))])),
+      totales: [['Órdenes', claves.map((k) => totDia(k).ord)],
+        ['Contenedores', claves.map((k) => { const t = totDia(k); return t.c20 + t.c40 ? `${t.c20 + t.c40} (${[t.c20 ? `${t.c20}×20'` : '', t.c40 ? `${t.c40}×40'` : ''].filter(Boolean).join(' · ')})` : 0; })],
+        ['Carga suelta', claves.map((k) => totDia(k).cs)]],
+    },
     tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', "Cont. 20'", "Cont. 40'", 'Transportista', 'Origen', 'Estado', 'Programación'],
       filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.c20 || '', o.c40 || '', o.transp || '', o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada', o.cancelado ? `Cancelado${o.motivoCancel ? `: ${o.motivoCancel}` : ''}` : o.ajuste ? 'Modificada en el Panel' : o.origen === 'manual' ? 'Ingresada a mano' : 'Según Forms']) },
   });
+}
+
+/** Color CSS (hex, hsl, nombre) → "RRGGBB" para Excel. */
+function hex6(c) {
+  const x = document.createElement('canvas').getContext('2d'); x.fillStyle = '#000'; x.fillStyle = c;
+  const v = x.fillStyle; return /^#[0-9a-f]{6}$/i.test(v) ? v.slice(1).toUpperCase() : '0284C7';
 }
 
 /** Ventana para ingresar o editar una orden programada a mano. */

@@ -26,10 +26,130 @@ function imagenGrafico(canvas) {
   return out.toDataURL('image/png');
 }
 
+/** Gráfico redibujado en alta resolución para documentos (Excel, PowerPoint, PDF): fondo blanco, letras grandes,
+    título y el valor escrito sobre cada barra/punto, para que se lea bien aunque se amplíe. */
+const VALORES = {
+  id: 'valores',
+  afterDatasetsDraw(ch) {
+    const x = ch.ctx; const tipo = ch.config.type;
+    x.save(); x.font = '700 24px Inter, system-ui, sans-serif'; x.fillStyle = '#0f172a'; x.textAlign = 'center';
+    ch.data.datasets.forEach((d, i) => {
+      const meta = ch.getDatasetMeta(i); if (meta.hidden || (tipo === 'line' && d.data.length > 31)) return; // muchas fechas: solo la línea
+      meta.data.forEach((el, j) => {
+        const v = d.data[j]; if (v == null || v === 0 || typeof v === 'object') return;
+        if (tipo === 'doughnut' || tipo === 'pie') {
+          const tot = d.data.reduce((a, b) => a + (+b || 0), 0); const p = el.tooltipPosition();
+          x.fillStyle = '#ffffff'; x.fillText(`${v} (${Math.round((v / tot) * 100)}%)`, p.x, p.y + 8); x.fillStyle = '#0f172a';
+        } else if (ch.options.indexAxis === 'y') { x.textAlign = 'left'; x.fillText(v, el.x + 10, el.y + 8); x.textAlign = 'center'; }
+        else x.fillText(v, el.x, el.y - 12);
+      });
+    });
+    x.restore();
+  },
+};
+async function imagenAlta(cv, W = 1800, H = 1000) {
+  const g = configGrafico(cv);
+  if (!g || !window.Chart) return imagenGrafico(cv);
+  const caja = document.createElement('div'); caja.style.cssText = `position:fixed;left:-99999px;top:0;width:${W}px;height:${H}px`;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; caja.appendChild(c); document.body.appendChild(caja);
+  const T = '#334155', L = 'rgba(15,23,42,.10)', F = (size, weight = 600) => ({ size, weight, family: 'Inter, system-ui, sans-serif' });
+  const o = g.options || {};
+  o.responsive = false; o.maintainAspectRatio = false; o.animation = false; o.devicePixelRatio = 1;
+  o.layout = { padding: { top: 30, right: 40, bottom: 20, left: 20 } };
+  o.color = T; o.font = F(22);
+  o.plugins = { ...(o.plugins || {}), tooltip: { enabled: false },
+    title: { display: !!g.titulo, text: g.titulo, color: '#0b1f4b', font: F(36, 800), padding: { bottom: 30 } },
+    legend: { ...(o.plugins?.legend || {}), labels: { ...(o.plugins?.legend?.labels || {}), color: T, font: F(22), padding: 24, boxWidth: 28 } } };
+  Object.values(o.scales || {}).forEach((sc) => { sc.ticks = { ...(sc.ticks || {}), color: T, font: F(22), padding: 10 }; sc.grid = { ...(sc.grid || {}), color: L }; if (sc.title) sc.title = { ...sc.title, color: T, font: F(22, 700) }; });
+  if (g.type === 'bar' || g.type === 'line') { const ej = o.indexAxis === 'y' ? 'x' : 'y'; o.scales = o.scales || {}; o.scales[ej] = { ...(o.scales[ej] || {}), grace: '12%' }; }
+  g.data.datasets.forEach((d) => { if (g.type === 'line') { d.borderWidth = 5; d.pointRadius = 7; } if (g.type === 'bar') d.maxBarThickness = 120; });
+  let url;
+  try {
+    const ch = new window.Chart(c, { type: g.type, data: g.data, options: o, plugins: [VALORES, { id: 'fondo', beforeDraw: (k) => { k.ctx.save(); k.ctx.fillStyle = '#fff'; k.ctx.fillRect(0, 0, W, H); k.ctx.restore(); } }] });
+    url = c.toDataURL('image/png'); ch.destroy();
+  } catch { url = imagenGrafico(cv); }
+  caja.remove();
+  return url;
+}
+/** Datos de un gráfico como tabla (etiqueta + valor por serie), para escribirlos junto a la imagen. */
+function datosGrafico(cv) {
+  const g = configGrafico(cv); if (!g) return null;
+  const labels = g.data.labels || [];
+  const series = g.data.datasets.filter((d) => Array.isArray(d.data) && d.data.every((v) => v == null || typeof v !== 'object'));
+  if (!labels.length || !series.length) return null;
+  return { titulo: g.titulo, cols: ['', ...series.map((d, i) => d.label || (series.length > 1 ? `Serie ${i + 1}` : 'Cantidad'))], filas: labels.map((l, j) => [Array.isArray(l) ? l.join(' ') : l, ...series.map((d) => d.data[j] ?? '')]) };
+}
+
+/** Hoja "Calendario" del Panel: fechas en columnas y horarios en filas, como en la pantalla. */
+function hojaCalendario(wb, rep) {
+  const cal = rep.calendario, n = cal.dias.length;
+  const ws = wb.addWorksheet('Calendario', { views: [{ state: 'frozen', xSplit: 1, ySplit: 4, showGridLines: false }],
+    pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } } });
+  const borde = { style: 'thin', color: { argb: 'FFCBD5E1' } }, bordes = { top: borde, left: borde, bottom: borde, right: borde };
+  const relleno = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+  ws.mergeCells(1, 1, 1, n + 1);
+  Object.assign(ws.getCell(1, 1), { value: rep.titulo, font: { bold: true, size: 16, color: { argb: 'FFFFFFFF' } }, fill: relleno(`FF${AZUL}`), alignment: { vertical: 'middle', indent: 1 } });
+  ws.getRow(1).height = 30;
+  ws.mergeCells(2, 1, 2, n + 1);
+  ws.getCell(2, 1).value = { richText: [{ text: `${rep.subtitulo || ''} · Generado ${ahoraTxt()}     `, font: { italic: true, color: { argb: 'FF475569' } } },
+    ...cal.leyenda.flatMap(([c, col]) => [{ text: '■ ', font: { size: 13, color: { argb: `FF${col}` } } }, { text: `${c}   `, font: { bold: true, color: { argb: 'FF334155' } } }]),
+    { text: "   CS = carga suelta · CT = contenerizada · ✍ = ingresada a mano · ✱ = modificada en el Panel", font: { color: { argb: 'FF64748B' }, size: 9 } }] };
+  ws.getRow(2).height = 22;
+  // Encabezado: Horario + una columna por día
+  const h = ws.getRow(4); h.height = 36;
+  Object.assign(h.getCell(1), { value: 'Horario', font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: relleno(`FF${AZUL}`), alignment: { horizontal: 'center', vertical: 'middle' }, border: bordes });
+  cal.dias.forEach((d, i) => Object.assign(h.getCell(i + 2), {
+    value: { richText: [{ text: `${d.dia}\n`, font: { bold: true, size: 9, color: { argb: 'FFBAE6FD' } } }, { text: `${d.fecha}  ·  ${d.ord} ord.`, font: { bold: true, size: 11, color: { argb: 'FFFFFFFF' } } }] },
+    fill: relleno(d.hoy ? 'FF2563EB' : `FF${AZUL}`), alignment: { horizontal: 'center', vertical: 'middle', wrapText: true }, border: bordes }));
+  ws.getColumn(1).width = 11; for (let i = 0; i < n; i++) ws.getColumn(i + 2).width = n > 16 ? 24 : 30;
+  // Filas por horario: cada orden ocupa su propia celda pintada con el color de su cliente (como las tarjetas del Panel);
+  // si en un horario hay varias órdenes el mismo día, ese horario usa varias filas.
+  const blanco = { style: 'medium', color: { argb: 'FFFFFFFF' } }, sep = { style: 'thin', color: { argb: 'FFCBD5E1' } };
+  let fila = 5;
+  cal.horas.forEach((hr) => {
+    const m = Math.max(1, ...cal.dias.map((d) => (cal.celdas[`${d.iso}|${hr}`] || []).length));
+    if (m > 1) ws.mergeCells(fila, 1, fila + m - 1, 1);
+    Object.assign(ws.getCell(fila, 1), { value: hr, font: { bold: true, size: 12, color: { argb: `FF${AZUL}` } }, fill: relleno('FFE2E8F0'), alignment: { horizontal: 'center', vertical: 'middle' }, border: bordes });
+    for (let k = 0; k < m; k++) {
+      const row = ws.getRow(fila + k);
+      const lleno = cal.dias.some((d) => (cal.celdas[`${d.iso}|${hr}`] || [])[k]);
+      row.height = lleno ? 66 : 24;
+      cal.dias.forEach((d, i) => {
+        const o = (cal.celdas[`${d.iso}|${hr}`] || [])[k], c = row.getCell(i + 2);
+        // bordes de la celda del día: línea gris arriba solo en la primera fila del horario y abajo en la última
+        c.border = { left: sep, right: sep, top: k === 0 ? sep : undefined, bottom: k === m - 1 ? sep : undefined };
+        if (d.hoy) c.fill = relleno('FFEFF6FF');
+        if (!o) return;
+        const col = o.cancelado ? '6B7280' : o.color, tach = !!o.cancelado, bl = { argb: 'FFFFFFFF' };
+        c.fill = relleno(`FF${col}`);
+        c.border = { top: blanco, bottom: blanco, left: { style: 'medium', color: bl }, right: { style: 'medium', color: bl } };
+        c.alignment = { vertical: 'top', wrapText: true, indent: 1 };
+        c.value = { richText: [
+          ...(o.cancelado ? [{ text: 'CANCELADO\n', font: { bold: true, size: 8, color: { argb: 'FFFDE68A' } } }] : []),
+          { text: `${o.orden}${o.manual ? ' ✍' : ''}${o.ajustado ? ' ✱' : ''}`, font: { bold: true, size: 12, color: bl, strike: tach } },
+          ...(o.parte ? [{ text: `   ${o.parte}`, font: { bold: true, size: 9, color: { argb: 'FFF1F5F9' } } }] : []),
+          { text: `\n${o.cliente}`, font: { bold: true, size: 9, color: bl, strike: tach } },
+          { text: `\n${o.detalle}`, font: { size: 9, color: bl, strike: tach } },
+          ...(o.transp ? [{ text: `\n🚚 ${o.transp}`, font: { bold: true, size: 9, color: bl, strike: tach } }] : []),
+        ] };
+      });
+    }
+    fila += m;
+  });
+  // Totales por día
+  cal.totales.forEach(([t, vals], k) => {
+    const row = ws.getRow(fila + k); row.height = 22;
+    Object.assign(row.getCell(1), { value: t, font: { bold: true, size: 9, color: { argb: 'FFFFFFFF' } }, fill: relleno(`FF${CIAN}`), alignment: { vertical: 'middle', indent: 1 }, border: bordes });
+    vals.forEach((v, i) => Object.assign(row.getCell(i + 2), { value: v, font: { bold: true, color: { argb: `FF${AZUL}` } }, fill: relleno('FFE0F2FE'), alignment: { horizontal: 'center', vertical: 'middle' }, border: bordes }));
+  });
+  return ws;
+}
+
 /* ------------------------------ Excel ------------------------------ */
 export async function excel(rep) {
   const wb = new window.ExcelJS.Workbook(); wb.creator = 'Solicitudes TP · Pacífico';
-  const ws = wb.addWorksheet('Reporte', { views: [{ state: 'frozen', ySplit: 5 }] });
+  if (rep.calendario) hojaCalendario(wb, rep); // el Panel abre con el calendario horizontal
+  const ws = wb.addWorksheet(rep.calendario ? 'Detalle' : 'Reporte', { views: [{ state: 'frozen', ySplit: 5 }] });
   ws.mergeCells(1, 1, 1, rep.tabla.cols.length);
   ws.getCell(1, 1).value = rep.titulo; ws.getCell(1, 1).font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
   ws.getCell(1, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${AZUL}` } }; ws.getRow(1).height = 28;
@@ -42,9 +162,22 @@ export async function excel(rep) {
   ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: rep.tabla.cols.length } };
   rep.tabla.cols.forEach((c, i) => { const largo = Math.max(String(c).length, ...rep.tabla.filas.slice(0, 200).map((f) => String(f[i] ?? '').length)); ws.getColumn(i + 1).width = Math.min(45, Math.max(10, largo + 2)); });
   if (rep.graficos?.length) {
-    const wg = wb.addWorksheet('Gráficos');
-    rep.graficos.forEach((cv, i) => { const id = wb.addImage({ base64: imagenGrafico(cv), extension: 'png' });
-      wg.addImage(id, { tl: { col: (i % 2) * 9, row: Math.floor(i / 2) * 22 }, ext: { width: 600, height: 380 } }); });
+    // Un gráfico debajo de otro, grande y nítido (alta resolución), con sus datos al lado
+    const wg = wb.addWorksheet('Gráficos', { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    wg.getColumn(1).width = 2; for (let c = 2; c <= 14; c++) wg.getColumn(c).width = 12; wg.getColumn(16).width = 26; wg.getColumn(17).width = 14; wg.getColumn(18).width = 14;
+    let fila = 1;
+    for (const cv of rep.graficos) {
+      const url = await imagenAlta(cv);
+      const id = wb.addImage({ base64: url, extension: 'png' });
+      wg.addImage(id, { tl: { col: 1, row: fila }, ext: { width: 1080, height: 600 } });
+      const dt = datosGrafico(cv);
+      if (dt) {
+        dt.cols.forEach((c, i) => Object.assign(wg.getCell(fila + 1, 16 + i), { value: c || 'Detalle', font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${AZUL}` } }, alignment: { horizontal: 'center' } }));
+        dt.filas.forEach((f, j) => f.forEach((v, i) => { const cell = wg.getCell(fila + 2 + j, 16 + i); cell.value = v; if (i) cell.alignment = { horizontal: 'center' };
+          if (j % 2) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } }; }));
+      }
+      fila += Math.max(33, (dt?.filas.length || 0) + 4);
+    }
   }
   const buf = await wb.xlsx.writeBuffer();
   return { blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nombre: nombreArchivo(rep, 'xlsx') };
@@ -64,9 +197,10 @@ export async function ppt(rep) {
       s.addText(String(v), { x, y: y + 0.25, w: 2.95, h: 0.9, fontSize: 30, bold: true, color: CIAN, align: 'center' });
       s.addText(k, { x, y: y + 1.15, w: 2.95, h: 0.6, fontSize: 13, color: '334155', align: 'center' }); });
   }
-  (rep.graficos || []).forEach((cv) => { const s = p.addSlide();
+  const imgs = []; for (const cv of rep.graficos || []) imgs.push(await imagenAlta(cv));
+  (rep.graficos || []).forEach((cv, gi) => { const s = p.addSlide();
     s.addText(cv.dataset.titulo || 'Gráfico', { x: 0.5, y: 0.3, w: 12, h: 0.7, fontSize: 24, bold: true, color: AZUL });
-    s.addImage({ data: imagenGrafico(cv), x: 1.2, y: 1.2, w: 10.9, h: 5.9, sizing: { type: 'contain', w: 10.9, h: 5.9 } }); });
+    s.addImage({ data: imgs[gi], x: 1.2, y: 1.2, w: 10.9, h: 5.9, sizing: { type: 'contain', w: 10.9, h: 5.9 } }); });
   const filas = rep.tabla.filas; const porPag = 14;
   for (let i = 0; i < Math.min(filas.length, 140); i += porPag) {
     const s = p.addSlide(); s.addText(`Detalle ${i + 1}–${Math.min(i + porPag, filas.length)} de ${filas.length}`, { x: 0.5, y: 0.25, w: 12, h: 0.6, fontSize: 20, bold: true, color: AZUL });
@@ -86,8 +220,9 @@ export async function pdf(rep) {
   d.setFontSize(10); d.setTextColor(125, 211, 252); d.text(`${rep.subtitulo || ''} · Generado ${ahoraTxt()}`, 30, 56);
   let y = 95;
   if (rep.kpis?.length) { d.setTextColor(2, 132, 199); d.setFontSize(10); d.text(rep.kpis.map(([k, v]) => `${k}: ${v}`).join('    ·    '), 30, y, { maxWidth: W - 60 }); y += 22; }
-  (rep.graficos || []).slice(0, 4).forEach((cv, i) => { const w = (W - 75) / 2, h = w * 0.55, x = 30 + (i % 2) * (w + 15);
-    if (i && i % 2 === 0) y += h + 15; d.addImage(imagenGrafico(cv), 'PNG', x, y, w, h); });
+  const gi = []; for (const cv of (rep.graficos || []).slice(0, 4)) gi.push(await imagenAlta(cv, 1600, 880));
+  gi.forEach((img, i) => { const w = (W - 75) / 2, h = w * 0.55, x = 30 + (i % 2) * (w + 15);
+    if (i && i % 2 === 0) y += h + 15; d.addImage(img, 'PNG', x, y, w, h); });
   if (rep.graficos?.length) y += ((W - 75) / 2) * 0.55 + 20;
   d.autoTable({ startY: y, head: [rep.tabla.cols], body: rep.tabla.filas.map((f) => f.map((v) => String(v ?? ''))), styles: { fontSize: 7.5, cellPadding: 3 },
     headStyles: { fillColor: [2, 132, 199] }, alternateRowStyles: { fillColor: [241, 245, 249] }, margin: { left: 30, right: 30 } });
