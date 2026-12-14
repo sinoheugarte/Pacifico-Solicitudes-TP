@@ -54,7 +54,7 @@ export async function excel(rep) {
 export async function ppt(rep) {
   const p = new window.PptxGenJS(); p.layout = 'LAYOUT_WIDE'; p.title = rep.titulo;
   const port = p.addSlide(); port.background = { color: AZUL };
-  port.addImage({ path: 'img/logo.png', x: 0.6, y: 0.5, w: 1.3, h: 1.3 });
+  port.addImage({ path: 'img/icono-192.png', x: 0.6, y: 0.5, w: 1.3, h: 1.3 });
   port.addText(rep.titulo, { x: 0.6, y: 2.4, w: 12, h: 1.2, fontSize: 40, bold: true, color: 'FFFFFF', fontFace: 'Segoe UI' });
   port.addText(`${rep.subtitulo || ''}\nGenerado ${ahoraTxt()}`, { x: 0.6, y: 3.7, w: 12, h: 1, fontSize: 18, color: '7DD3FC', fontFace: 'Segoe UI' });
   if (rep.kpis?.length) {

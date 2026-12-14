@@ -61,13 +61,13 @@ window.addEventListener('online', revisarVersion);
 
 function marco() {
   root().innerHTML = `
-    <aside class="lateral"><div class="marca"><img src="img/logo.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div><button type="button" class="cerrar-menu" data-menu-x aria-label="Cerrar menú">✕</button></div>
+    <aside class="lateral"><div class="marca"><img src="img/icono-192.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div><button type="button" class="cerrar-menu" data-menu-x aria-label="Cerrar menú">✕</button></div>
       <nav>${menuVisible().map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>
       <button class="btn sec actualizar" data-recargar title="Volver a leer el Excel"><span>⟳</span> Actualizar datos</button>
       ${instalada() ? '' : '<button class="btn sec actualizar b-instalar" title="Instalar como aplicación en este equipo"><span>📲</span> Instalar app</button>'}
       ${temaBtns()}
       <div class="usuario"><span class="av">${esc((state.user?.nombre || 'D')[0])}</span><div><b>${esc(state.user?.nombre || 'Demostración')}</b><small>${esc(state.user?.email || 'Datos de ejemplo')}</small><em class="u-rolm">${esc({ admin: 'Administrador', operativo: 'Operativo', lector: 'Lector' }[state.user?.rol] || '')}</em></div></div></aside>
-    <header class="superior"><button class="btn ico menu-btn" data-menu aria-label="Abrir menú">☰</button><img src="img/logo.png" alt=""><b>Solicitudes TP</b>${temaBtns()}${instalada() ? '' : '<button class="btn ico b-instalar" title="Instalar app">📲</button>'}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
+    <header class="superior"><button class="btn ico menu-btn" data-menu aria-label="Abrir menú">☰</button><img src="img/icono-192.png" alt=""><b>Solicitudes TP</b>${temaBtns()}${instalada() ? '' : '<button class="btn ico b-instalar" title="Instalar app">📲</button>'}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
     <main id="vista"></main>
     <div class="velo-menu" data-velo></div>
     <nav class="inferior" style="grid-template-columns:repeat(${menuInferior().length},1fr)">${menuInferior().map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
@@ -134,7 +134,7 @@ document.addEventListener('visibilitychange', autoActualizar);
 
 function pantallaLogin(err = '') {
   root().innerHTML = `<div class="login"><div class="login-c">
-    <img src="img/logo.png" alt=""><h1>Solicitudes de Transporte</h1><p>Aprobación de solicitudes y selección de transportistas</p>
+    <img src="img/icono-192.png" alt=""><h1>Solicitudes de Transporte</h1><p>Aprobación de solicitudes y selección de transportistas</p>
     <button class="btn grande ms" data-login><svg viewBox="0 0 23 23" width="18" height="18"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>Ingresar con Microsoft 365</button>
     <button class="btn sec grande" data-demo>▶ Ver demostración</button>
     ${instalada() ? '' : '<button class="btn sec grande b-instalar">📲 Instalar la app en este dispositivo</button>'}
@@ -161,7 +161,7 @@ async function entrar(demo) {
 }
 
 function sinAcceso(yo) {
-  root().innerHTML = `<div class="login"><div class="login-c"><img src="img/logo.png" alt=""><h1>Sin acceso</h1>
+  root().innerHTML = `<div class="login"><div class="login-c"><img src="img/icono-192.png" alt=""><h1>Sin acceso</h1>
     <p>La cuenta <b>${esc(yo.email)}</b> no está habilitada en Solicitudes TP. Pide a un administrador que te agregue en <b>Usuarios</b>.</p>
     <button class="btn sec grande" data-salir>Cerrar sesión</button><small>Pacífico Transportation S.A.C. · Pacífico Despachos S.A.C.</small></div></div>`;
   $('[data-salir]').onclick = () => { G.logout(); location.reload(); };

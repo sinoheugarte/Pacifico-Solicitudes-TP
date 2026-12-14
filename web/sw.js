@@ -2,7 +2,7 @@
 // Red primero (siempre la versión publicada más reciente); si no hay conexión, se abre desde la copia guardada.
 // No toca Microsoft (inicio de sesión) ni Microsoft Graph / SharePoint: los datos siempre vienen en vivo.
 const CACHE = 'solicitudes-tp-__V__';
-const BASE = ['./', './index.html', './manifest.webmanifest', './img/icono-192.png', './img/icono-512.png', './img/logo.png'];
+const BASE = ['./', './index.html', './manifest.webmanifest', './img/icono-192.png', './img/icono-512.png', './img/camion.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));

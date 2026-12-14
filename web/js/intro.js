@@ -15,16 +15,16 @@ const CSS = `
 .ix .capa{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0}
 .ix .on{animation:ixIn .8s ease forwards}.ix .off{animation:ixOut .7s ease forwards}
 @keyframes ixIn{from{opacity:0}to{opacity:1}}@keyframes ixOut{from{opacity:1}to{opacity:0;filter:blur(8px)}}
-.ix .logo{width:150px;height:150px;border-radius:40px;display:grid;place-items:center;background:linear-gradient(135deg,#1e3a8a,#0284c7 55%,#06b6d4);
- box-shadow:0 0 0 1px rgba(255,255,255,.3) inset,0 30px 90px -10px rgba(14,165,233,.9),0 0 160px 30px rgba(56,189,248,.35);position:relative;overflow:hidden;transform:scale(0)}
-.ix .logo img{width:104px;height:104px;object-fit:contain}
+.ix .logo{width:150px;height:150px;border-radius:40px;display:grid;place-items:center;background:linear-gradient(135deg,#E58824,#CF3106);
+ box-shadow:0 0 0 1px rgba(255,255,255,.3) inset,0 30px 90px -10px rgba(234,88,12,.9),0 0 160px 30px rgba(249,115,22,.35);position:relative;overflow:hidden;transform:scale(0)}
+.ix .logo img{width:84px;height:84px;object-fit:contain}
 .ix .logo.v{animation:ixPop 1.1s cubic-bezier(.34,1.7,.5,1) forwards}
 .ix .logo:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.7) 50%,transparent 65%);background-size:250% 100%;background-position:160% 0;animation:ixBr 1.5s ease 1.2s forwards}
 @keyframes ixPop{0%{transform:scale(0) rotate(-40deg)}100%{transform:scale(1) rotate(0)}}
 @keyframes ixBr{to{background-position:-70% 0}}
 .ix .tit{text-align:center;perspective:900px}
-.ix .mini{width:96px;height:96px;margin:0 auto 26px;border-radius:28px;display:grid;place-items:center;background:linear-gradient(135deg,#1e3a8a,#0284c7 55%,#06b6d4);box-shadow:0 20px 60px -10px rgba(14,165,233,.8)}
-.ix .mini img{width:66px;height:66px;object-fit:contain}
+.ix .mini{width:96px;height:96px;margin:0 auto 26px;border-radius:28px;display:grid;place-items:center;background:linear-gradient(135deg,#E58824,#CF3106);box-shadow:0 20px 60px -10px rgba(234,88,12,.8)}
+.ix .mini img{width:54%;height:54%;object-fit:contain}
 .ix .tit h1{margin:0;font-size:clamp(34px,7.5vw,92px);font-weight:900;letter-spacing:-.03em;line-height:1}
 .ix .tit h1 span{display:inline-block;opacity:0;transform:translateY(60px) rotateX(-90deg);animation:ixL .8s cubic-bezier(.2,.9,.3,1.25) forwards;
  background:linear-gradient(180deg,#fff,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -51,7 +51,7 @@ const CSS = `
 .ix .cierre{text-align:center;padding:0 12px}
 .ix .cierre h2{margin:18px 0 0;font-size:clamp(32px,7vw,84px);font-weight:900;letter-spacing:-.02em;background:linear-gradient(90deg,#e0f2fe,#7dd3fc,#c4b5fd,#f0abfc,#e0f2fe);background-size:300%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ixG 4s linear infinite}
 .ix .cierre p{margin:14px 0 0;letter-spacing:.38em;color:#bae6fd;font-size:clamp(10px,1.6vw,16px)}
-.ix .cierre .mini{width:110px;height:110px;box-shadow:0 0 120px 20px rgba(56,189,248,.45)}
+.ix .cierre .mini{width:110px;height:110px;box-shadow:0 0 120px 20px rgba(249,115,22,.45)}
 @keyframes ixG{to{background-position:300% 0}}
 .ix .ctl{position:absolute;right:18px;bottom:20px;display:flex;gap:10px;z-index:5}
 .ix .ctl button{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:9px 16px;font:600 13px Inter,sans-serif;cursor:pointer;backdrop-filter:blur(8px)}
@@ -60,7 +60,7 @@ const CSS = `
 .ix .puerta div{text-align:center}
 .ix .puerta .mini{width:120px;height:120px;animation:ixLat 1.6s ease-in-out infinite}
 .ix .puerta b{display:block;font-size:clamp(22px,4vw,34px)}.ix .puerta span{display:block;margin-top:12px;color:#7dd3fc;letter-spacing:.3em;font-size:13px}
-@keyframes ixLat{50%{transform:scale(1.08);box-shadow:0 0 90px 10px rgba(56,189,248,.6)}}
+@keyframes ixLat{50%{transform:scale(1.08);box-shadow:0 0 90px 10px rgba(249,115,22,.6)}}
 `;
 
 /* ============================== banda sonora ============================== */
@@ -388,11 +388,11 @@ export function mostrarIntro({ forzar = false } = {}) {
     sessionStorage.setItem('pst_intro', '1');
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const letras = (t, d0) => [...t].map((c, i) => `<span style="animation-delay:${d0 + i * 0.05}s">${c === ' ' ? '&nbsp;' : c}</span>`).join('');
-    const mini = '<div class="mini"><img src="img/logo.png" alt=""></div>';
+    const mini = '<div class="mini"><img src="img/camion.png" alt=""></div>';
     const ix = document.createElement('div');
     ix.className = 'ix';
     ix.innerHTML = `<canvas></canvas>
-      <div class="capa" data-c="logo"><div class="logo"><img src="img/logo.png" alt=""></div></div>
+      <div class="capa" data-c="logo"><div class="logo"><img src="img/camion.png" alt=""></div></div>
       <div class="capa" data-c="titulo"><div class="tit">${mini}<h1>${letras('Solicitudes de', 0.2)}<br>${letras('Transporte', 0.9)}</h1><div class="linea"></div><p>Pacífico Transportation · Pacífico Despachos</p></div></div>
       <div class="capa" data-c="form"><div class="rot" style="top:6%">Cada solicitud, al instante<small>26 CAMPOS · DOCUMENTOS · FOTOS</small></div>
         <div class="doc"><small>SOLICITUD DE SERVICIO DE TRANSPORTE</small><h3>N° Orden 9991</h3>
