@@ -316,6 +316,7 @@ async function correo(rep, formato, para) {
 const BTN = [['excel', '📊', 'Excel'], ['ppt', '📽️', 'PowerPoint'], ['pdf', '📄', 'PDF'], ['html', '🌐', 'HTML']];
 /** Menú de exportar / compartir para cualquier reporte. */
 export async function menu(rep) {
+  if (document.body.classList.contains('sin-exportar')) { toast('No tienes permiso para exportar ni compartir.', true); return; }
   recurso('css/app.css'); recurso('vendor/chart.umd.js'); // precarga: el HTML se arma al instante al compartir
   await modal({
     titulo: `Exportar y compartir · ${rep.titulo}`, ok: null, cancelar: 'Cerrar', ancho: true,

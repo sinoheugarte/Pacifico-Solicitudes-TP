@@ -1,5 +1,6 @@
 // Pantallas: Bandeja, Detalle y decisión, Asignar transportista, Dashboard, Reportes y Ajustes.
-import { state, esc, $, $$, fecha, fechaHora, num, horasTxt, pill, toast, modal, grafico, destruirGraficos, PALETA, esAutorizado, isoDia, AUTORIZADOS, BTN_EXP, tituloConExp } from './core.js?v=__V__';
+import { state, esc, $, $$, fecha, fechaHora, num, horasTxt, pill, toast, modal, grafico, destruirGraficos, PALETA, isoDia, AUTORIZADOS, BTN_EXP, tituloConExp } from './core.js?v=__V__';
+import { puede as permiso } from './usuarios.js?v=__V__';
 import { CAMPOS, metricas, decidir, asignar, enProceso } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
 import * as G from './graph.js?v=__V__';
@@ -99,7 +100,7 @@ export function detalle(params) {
   const bloque = (sec) => `<div class="sec"><h3>${sec}</h3><div class="campos">${CAMPOS.filter((c) => c[2] === sec).map(([k, t]) =>
     ['documentos', 'fotos'].includes(k) ? `<div class="campo ancho"><span>${t}</span>${s[k].length ? s[k].map(archivo).join('') : '<b>Sin archivos</b>'}</div>`
       : `<div class="campo${['local', 'obs', 'mercancia', 'devolucion'].includes(k) ? ' ancho' : ''}"><span>${t}</span><b>${esc(valor(s, k))}</b></div>`).join('')}</div></div>`;
-  const puede = esAutorizado() && s.estado === 'POR REVISAR';
+  const puede = permiso('aprobar') && s.estado === 'POR REVISAR';
   vista().innerHTML = `
     <a class="volver" href="${esc(window.__ultimaLista || '#/bandeja')}">‹ ${esc(nombreVolver())}</a>
     <section class="cab"><div><small>SOLICITUD DE SERVICIO DE TRANSPORTE</small><h1>N° Orden ${esc(s.orden)} · ${esc(s.cliente)}</h1>
@@ -112,7 +113,7 @@ export function detalle(params) {
     ${puede ? `<div class="decision"><div class="dec-info"><b>Decisión</b><span>Aprueba la solicitud o recházala indicando el motivo.</span></div>
       <div class="dec-motivo"><textarea class="inp" id="motivo" rows="1" placeholder="Motivo del rechazo (obligatorio solo si rechaza)"></textarea></div>
       <div class="dec-b"><button class="btn rojo" data-rec>✕ Rechazar</button><button class="btn verde" data-apr>✓ Aprobar</button></div></div>`
-      : s.estado === 'APROBADA' && esAutorizado()
+      : s.estado === 'APROBADA' && permiso('asignar')
         ? `<div class="decision"><div class="dec-info"><b>Aprobada</b><span>Falta asignar el transportista.</span></div><div class="dec-b"><a class="btn" href="#/asignar?id=${s.id}">🚚 Asignar transportista</a></div></div>` : ''}`;
   $('[data-exp]').onclick = () => X.menu({ titulo: `Solicitud N° Orden ${s.orden}`, subtitulo: `${s.cliente} · ${s.tipoCarga}`,
     vista: ['.linea', '.asig', '.detalle'].map((q) => $(q)?.outerHTML || '').join(''), kpis: [['Estado', s.estado], ['Fecha servicio', `${fecha(s.fechaServ)} ${s.horario}`]],
@@ -166,6 +167,7 @@ const navegarDetalle = (id) => { if (location.hash === `#/solicitud?id=${id}`) w
 export function asignarVista(params) {
   const s = buscarSol(params.get('id'));
   if (!s) { vista().innerHTML = '<div class="vacio">No se encontró la solicitud.</div>'; return; }
+  if (!permiso('asignar')) { vista().innerHTML = `<a class="volver" href="#/solicitud?id=${s.id}">‹ Detalle</a><div class="vacio">No tienes permiso para seleccionar transportistas.</div>`; return; }
   if (s.estado !== 'APROBADA') { vista().innerHTML = `<a class="volver" href="#/bandeja">‹ Bandeja</a><div class="vacio">Esta solicitud está <b>${esc(s.estado)}</b>${s.transportistas.length ? `: asignada a ${esc(s.transportistas.join(', '))}` : ''}.</div>`; return; }
   vista().innerHTML = `
     <a class="volver" href="#/solicitud?id=${s.id}">‹ Detalle</a>
@@ -307,10 +309,13 @@ export function ajustes() {
       <div class="card"><h3>Sesión</h3><p>${state.user ? `${esc(state.user.nombre)} · ${esc(state.user.email)}` : 'Sin sesión'}</p>
         <p>Modo: <b>${state.demo ? 'Demostración (datos de ejemplo)' : 'Datos reales'}</b></p>
         <div class="fila"><button class="btn" data-modo>${state.demo ? 'Usar datos reales' : 'Ver demostración'}</button><button class="btn sec" data-intro>▶ Ver presentación</button>${state.user ? '<button class="btn sec" data-salir>Cerrar sesión</button>' : ''}</div></div>
-      <div class="card"><h3>Fuente de datos</h3>
+      ${permiso('ajustes') ? `<div class="card"><h3>Fuente de datos</h3>
         ${[['spSite', 'Sitio de SharePoint'], ['excel', 'Archivo Excel (ruta en Documentos)'], ['tablaForms', 'Tabla de respuestas del Forms'], ['tablaControl', 'Tabla Control'], ['tablaTransp', 'Tabla Transportistas'], ['lista', 'Lista de acciones']].map(([k, t]) => `<label>${t}<input class="inp" data-cfg="${k}" value="${esc(c[k])}"></label>`).join('')}
-        <div class="fila"><button class="btn" data-guardar>Guardar</button></div></div>
-      <div class="card"><h3>Autorizados</h3><ul class="lst">${AUTORIZADOS.map((a) => `<li><b>${esc(a.nombre)}</b> · ${esc(a.email)}</li>`).join('')}</ul></div>
+        <div class="fila"><button class="btn" data-guardar>Guardar</button></div></div>` : ''}
+      <div class="card"><h3>Usuarios y permisos</h3>
+        <p>Tu rol: <b>${esc({ admin: 'Administrador', operativo: 'Operativo', lector: 'Lector' }[state.user?.rol] || '—')}</b>${permiso('aprobar') ? ' · puedes aprobar' : ''}${permiso('asignar') ? ' y asignar' : ''}</p>
+        <p class="sutil">Autorizados en el flujo de aprobación: ${AUTORIZADOS.map((a) => esc(a.nombre)).join(', ')}.</p>
+        ${permiso('usuarios') ? '<div class="fila"><a class="btn" href="#/usuarios">👥 Gestionar usuarios</a></div>' : ''}</div>
       <div class="card"><h3>Instalar la app</h3>
         <p>💻 <b>Windows:</b> en Edge o Chrome se instala como aplicación (menú Inicio y barra de tareas).</p>
         <p>📱 <b>Android:</b> <a href="https://github.com/sinoheugarte/Pacifico-Solicitudes-TP/releases/download/android/SolicitudesTP.apk" rel="noopener">descargar SolicitudesTP.apk</a>.</p>
@@ -318,7 +323,7 @@ export function ajustes() {
         <div class="fila"><button class="btn b-instalar">📲 Instalar en este dispositivo</button></div>
         <p class="sutil" style="margin-top:12px">Versión de la app: <b>${esc(window.__VERSION_APP || '')}</b> · se revisa cada minuto si hay una nueva.</p></div>
     </div>`;
-  $('[data-guardar]').onclick = () => { const n = { ...c }; $$('[data-cfg]').forEach((i) => { n[i.dataset.cfg] = i.value.trim(); }); G.setCfg(n); toast('Ajustes guardados. Vuelve a iniciar sesión.'); };
+  $('[data-guardar]')?.addEventListener('click', () => { const n = { ...c }; $$('[data-cfg]').forEach((i) => { n[i.dataset.cfg] = i.value.trim(); }); G.setCfg(n); toast('Ajustes guardados. Vuelve a iniciar sesión.'); });
   $('[data-modo]').onclick = () => window.dispatchEvent(new CustomEvent('cambiar-modo'));
   $('[data-intro]').onclick = () => window.dispatchEvent(new CustomEvent('ver-intro'));
   $('[data-salir]')?.addEventListener('click', () => { G.logout(); location.reload(); });

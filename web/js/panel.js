@@ -1,7 +1,8 @@
 // Panel: programación de órdenes como calendario. Columnas = fechas de servicio, filas = horario.
 // Cada celda muestra N° de orden, cliente y CS (carga suelta) / CT (contenerizada), con el color del cliente.
 // Incluye leyenda de colores, conteo y proyección por día, y programación ingresada a mano.
-import { state, esc, $, $$, isoDia, fecha, toast, modal, grafico, destruirGraficos, esAutorizado, tituloConExp, BTN_EXP } from './core.js?v=__V__';
+import { state, esc, $, $$, isoDia, fecha, toast, modal, grafico, destruirGraficos, tituloConExp, BTN_EXP } from './core.js?v=__V__';
+import { puede as permiso } from './usuarios.js?v=__V__';
 import { cambiarManuales, cambiarProg } from './datos.js?v=__V__';
 import * as X from './exportar.js?v=__V__';
 import { programacionObs } from './obsprog.js?v=__V__';
@@ -92,7 +93,7 @@ export function panel() {
   const proyeccion = prox.map((k) => [k, cuenta(k)]);
   const pico = proyeccion.reduce((m, x) => (x[1] > m[1] ? x : m), ['', 0]);
   const sem = proyeccion.slice(0, 7).reduce((a, x) => a + x[1], 0);
-  const puede = esAutorizado();
+  const puede = permiso('programar');
   const chip = (o) => {
     const c = colorCliente(o.cliente);
     return `<button class="ord${o.origen === 'manual' ? ' man' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" title="${esc(`N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}${o.parte ? ` · retiro ${o.parte} según ${o.fuente}` : ''}`)}">

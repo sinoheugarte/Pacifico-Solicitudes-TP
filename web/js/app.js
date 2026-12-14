@@ -1,13 +1,19 @@
 // Arranque, inicio de sesión, navegación y marco de la aplicación.
-import { state, esc, $, $$, toast, modal, destruirGraficos, AUTORIZADOS } from './core.js?v=__V__';
+import { state, esc, $, $$, toast, modal, destruirGraficos } from './core.js?v=__V__';
 import * as G from './graph.js?v=__V__';
 import { cargar } from './datos.js?v=__V__';
 import { mostrarIntro } from './intro.js?v=__V__';
 import * as V from './views.js?v=__V__';
 import { panel } from './panel.js?v=__V__';
+import { perfil, puede, usuariosVista } from './usuarios.js?v=__V__';
 
-const RUTAS = { bandeja: V.bandeja, panel, solicitud: V.detalle, asignar: V.asignarVista, dashboard: V.dashboard, reportes: V.reportes, ajustes: V.ajustes };
-const MENU = [['bandeja', '📥', 'Bandeja'], ['panel', '🗓️', 'Panel'], ['dashboard', '📊', 'Dashboard'], ['reportes', '📑', 'Reportes'], ['ajustes', '⚙️', 'Ajustes']];
+const RUTAS = { bandeja: V.bandeja, panel, solicitud: V.detalle, asignar: V.asignarVista, dashboard: V.dashboard, reportes: V.reportes, ajustes: V.ajustes, usuarios: usuariosVista };
+// Ventanas que exigen un permiso (Ajustes siempre se ve: sesión, tema, instalar)
+const PERMISO_RUTA = { bandeja: 'bandeja', solicitud: 'bandeja', asignar: 'asignar', panel: 'panel', dashboard: 'dashboard', reportes: 'reportes', usuarios: 'usuarios' };
+const MENU = [['bandeja', '📥', 'Bandeja'], ['panel', '🗓️', 'Panel'], ['dashboard', '📊', 'Dashboard'], ['reportes', '📑', 'Reportes'], ['usuarios', '👥', 'Usuarios'], ['ajustes', '⚙️', 'Ajustes']];
+const menuVisible = () => MENU.filter(([r]) => !PERMISO_RUTA[r] || puede(PERMISO_RUTA[r]));
+// Barra inferior del teléfono: Usuarios se abre desde Ajustes para no apretar los botones
+const menuInferior = () => menuVisible().filter(([r]) => r !== 'usuarios');
 const root = () => $('#app');
 const VERSION_APP = '__V__';
 window.__VERSION_APP = VERSION_APP;
@@ -56,15 +62,15 @@ window.addEventListener('online', revisarVersion);
 function marco() {
   root().innerHTML = `
     <aside class="lateral"><div class="marca"><img src="img/logo.png" alt=""><div><b>Solicitudes TP</b><small>Pacífico Transportation</small></div><button type="button" class="cerrar-menu" data-menu-x aria-label="Cerrar menú">✕</button></div>
-      <nav>${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>
+      <nav>${menuVisible().map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>
       <button class="btn sec actualizar" data-recargar title="Volver a leer el Excel"><span>⟳</span> Actualizar datos</button>
       ${instalada() ? '' : '<button class="btn sec actualizar b-instalar" title="Instalar como aplicación en este equipo"><span>📲</span> Instalar app</button>'}
       ${temaBtns()}
-      <div class="usuario"><span class="av">${esc((state.user?.nombre || 'D')[0])}</span><div><b>${esc(state.user?.nombre || 'Demostración')}</b><small>${esc(state.user?.email || 'Datos de ejemplo')}</small></div></div></aside>
+      <div class="usuario"><span class="av">${esc((state.user?.nombre || 'D')[0])}</span><div><b>${esc(state.user?.nombre || 'Demostración')}</b><small>${esc(state.user?.email || 'Datos de ejemplo')}</small><em class="u-rolm">${esc({ admin: 'Administrador', operativo: 'Operativo', lector: 'Lector' }[state.user?.rol] || '')}</em></div></div></aside>
     <header class="superior"><button class="btn ico menu-btn" data-menu aria-label="Abrir menú">☰</button><img src="img/logo.png" alt=""><b>Solicitudes TP</b>${temaBtns()}${instalada() ? '' : '<button class="btn ico b-instalar" title="Instalar app">📲</button>'}<button class="btn ico" data-recargar title="Actualizar">⟳</button></header>
     <main id="vista"></main>
     <div class="velo-menu" data-velo></div>
-    <nav class="inferior">${MENU.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
+    <nav class="inferior" style="grid-template-columns:repeat(${menuInferior().length},1fr)">${menuInferior().map(([r, i, t]) => `<a href="#/${r}" data-r="${r}"><span>${i}</span>${t}</a>`).join('')}</nav>`;
   // Menú lateral (teléfono en horizontal): ☰ abre; ✕, toque en la zona oscura, deslizar a la izquierda, Esc o "Atrás" cierran
   $('[data-menu]').onclick = () => document.body.classList.toggle('menu-abierto');
   $('[data-menu-x]').onclick = cerrarMenu;
@@ -88,6 +94,8 @@ let ultimaLista = '#/bandeja'; // última ventana que no es un detalle: a dónde
 function navegar() {
   const [ruta, qs] = (location.hash.replace(/^#\/?/, '') || 'bandeja').split('?');
   if (ruta !== 'solicitud' && ruta !== 'asignar') window.__ultimaLista = ultimaLista = location.hash || '#/bandeja';
+  // Sin permiso para esa ventana: a la primera que sí pueda ver (o Ajustes)
+  if (PERMISO_RUTA[ruta] && !puede(PERMISO_RUTA[ruta]) && ruta !== 'asignar') { const r = menuVisible()[0]?.[0] || 'ajustes'; if (r !== ruta) { location.replace(`#/${r}`); return; } }
   const fn = RUTAS[ruta] || V.bandeja;
   destruirGraficos();
   $$('[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === (ruta === 'solicitud' || ruta === 'asignar' ? 'bandeja' : ruta)));
@@ -140,14 +148,32 @@ async function entrar(demo) {
   localStorage.setItem('pst_modo', demo ? 'demo' : 'real');
   if (!demo) {
     const yo = await G.yo();
-    const aut = AUTORIZADOS.find((a) => a.email === yo.email);
-    state.user = { ...yo, rol: aut ? 'autorizado' : 'lector' };
-  } else state.user = { nombre: 'Usuario demostración', email: '', rol: 'autorizado' };
+    yo.email = String(yo.email || '').toLowerCase();
+    const p = await perfil(yo);
+    if (!p) { sinAcceso(yo); return; }
+    state.user = { ...yo, nombre: p.nombre || yo.nombre, rol: p.rol, permisos: p.permisos };
+  } else { const p = await perfil({}); state.user = { nombre: 'Usuario demostración', email: '', rol: p.rol, permisos: p.permisos }; }
+  document.body.classList.toggle('sin-exportar', !puede('exportar'));
   marco();
   $('#vista').innerHTML = '<div class="cargando-v"><i></i><span>Cargando solicitudes…</span></div>';
   await recargar();
   navegar();
 }
+
+function sinAcceso(yo) {
+  root().innerHTML = `<div class="login"><div class="login-c"><img src="img/logo.png" alt=""><h1>Sin acceso</h1>
+    <p>La cuenta <b>${esc(yo.email)}</b> no está habilitada en Solicitudes TP. Pide a un administrador que te agregue en <b>Usuarios</b>.</p>
+    <button class="btn sec grande" data-salir>Cerrar sesión</button><small>Pacífico Transportation S.A.C. · Pacífico Despachos S.A.C.</small></div></div>`;
+  $('[data-salir]').onclick = () => { G.logout(); location.reload(); };
+}
+// Un administrador cambió mis propios permisos: se vuelven a aplicar sin cerrar sesión
+window.addEventListener('permisos-cambiaron', async () => {
+  const p = await perfil(state.user);
+  if (!p) { sinAcceso(state.user); return; }
+  Object.assign(state.user, { rol: p.rol, permisos: p.permisos });
+  document.body.classList.toggle('sin-exportar', !puede('exportar'));
+  marco(); navegar();
+});
 
 window.addEventListener('hashchange', navegar);
 // La confirmación de la aprobación/asignación (o su simulación en demostración) actualiza la pantalla abierta

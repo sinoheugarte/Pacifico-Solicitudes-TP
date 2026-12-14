@@ -1,7 +1,7 @@
 // Utilidades comunes: estado, formato, avisos, ventanas, gráficos y descargas (web y app nativa).
 
 export const state = {
-  user: null,          // { nombre, email, rol: 'autorizado' | 'lector' | 'admin' }
+  user: null,          // { nombre, email, rol: 'admin' | 'operativo' | 'lector', permisos: { bandeja, aprobar, … } }
   demo: true,          // true = datos de ejemplo (prototipo); false = Excel / SharePoint reales
   solicitudes: [],
   transportistas: [],
@@ -18,7 +18,6 @@ export const AUTORIZADOS = [
   { email: 'nhuaripata@pacificodespachos.com.pe', nombre: 'Nicole Huaripata' },
   { email: 'ficopd@pacificotransportation.com.pe', nombre: 'Fico PD' },
 ];
-export const esAutorizado = () => state.demo || AUTORIZADOS.some((a) => a.email === state.user?.email) || state.user?.rol === 'admin';
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = (sel, root = document) => root.querySelector(sel);

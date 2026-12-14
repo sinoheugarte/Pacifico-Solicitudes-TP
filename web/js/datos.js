@@ -2,6 +2,7 @@
 // En modo demostración genera datos de ejemplo; en modo real lee el Excel del sitio y registra
 // cada decisión o asignación en la lista "Acciones" de SharePoint (Power Automate hace el resto).
 import { state, AUTORIZADOS, isoDia, toast } from './core.js?v=__V__';
+import { puede } from './usuarios.js?v=__V__';
 import * as G from './graph.js?v=__V__';
 
 export const CAMPOS = [
@@ -269,6 +270,7 @@ export const cambiarManuales = (fn) => cambiarProg((doc) => ({ ...doc, items: fn
 /* ------------------------------ acciones ------------------------------ */
 const conexionActiva = () => { if (!state.demo && !G.getCfg().acciones) throw new Error('La conexión con Power Automate aún no está activa. Por ahora decide y asigna desde el correo.'); };
 export async function decidir(s, decision, motivo) {
+  if (!puede('aprobar')) throw new Error('No tienes permiso para aprobar o rechazar solicitudes.');
   conexionActiva();
   if (!state.demo) await G.crearAccion({ Title: s.id, TipoAccion: 'DECISION', Decision: decision, Motivo: motivo || '', EstadoAccion: 'PENDIENTE' });
   const previo = s.estado;
@@ -286,6 +288,7 @@ const itemsAccion = (items) => JSON.stringify(items.map((x) => ({ n: x.nombre, t
 const confirmada = (s) => state.demo || !s.estadoReal || s.estadoReal === 'APROBADA';
 
 export async function asignar(s, items) {
+  if (!puede('asignar')) throw new Error('No tienes permiso para seleccionar transportistas.');
   conexionActiva();
   if (!state.demo) {
     if (confirmada(s)) await G.crearAccion({ Title: s.id, TipoAccion: 'ASIGNACION', Items: itemsAccion(items), EstadoAccion: 'PENDIENTE' });
