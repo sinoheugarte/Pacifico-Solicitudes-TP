@@ -44,6 +44,25 @@ const hora = (v) => {
   return String(v).trim();
 };
 const cant = (v) => { const n = parseInt(String(v ?? '').replace(/[^\d]/g, ''), 10); return n > 0 ? n : 0; };
+/** Peso escrito de cualquier forma ("1,043.700", "79.000 kg", "30 KG", 2) → número de kg, o null. */
+export function pesoKg(v) {
+  if (typeof v === 'number') return v > 0 ? v : null;
+  let t = String(v ?? '').toLowerCase().replace(/[^0-9.,]/g, '');
+  if (!t) return null;
+  if (t.includes(',') && t.includes('.')) t = t.replace(/,/g, '');        // 1,043.700
+  else if (/^\d{1,3}(,\d{3})+$/.test(t)) t = t.replace(/,/g, '');        // 1,043
+  else t = t.replace(',', '.');                                             // 9,5
+  const n = parseFloat(t); return n > 0 ? n : null;
+}
+const kgTxt = (n) => `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} kg`;
+/** Carga suelta: "1,043.7 kg · 7 paletas" (en singular si es 1). */
+const cargaCS = (o) => {
+  if (o.tipo !== 'CS') return [];
+  const kg = pesoKg(o.peso), n = parseInt(String(o.bultos ?? '').replace(/[^0-9]/g, ''), 10) || 0;
+  let tb = String(o.tipoBultos || 'bultos').trim().toLowerCase() || 'bultos';
+  if (n === 1) tb = tb.replace(/s$/, ''); // 1 paleta, 1 bulto
+  return [kg ? kgTxt(kg) : '', n ? `${n} ${tb}` : ''].filter(Boolean);
+};
 const conts = (o) => (o.tipo === 'CT' ? [o.c20 ? `${o.c20}×20'` : '', o.c40 ? `${o.c40}×40'` : ''].filter(Boolean) : []);
 const tipo = (t) => (/suelta|^cs$/i.test(String(t)) ? 'CS' : /conten|^ct$/i.test(String(t)) ? 'CT' : String(t || '').slice(0, 3).toUpperCase());
 
@@ -59,7 +78,7 @@ function conAjuste(o) {
 /** Todas las órdenes programadas: las del Forms (excepto rechazadas) y las ingresadas a mano. */
 function programadas() {
   const deForms = state.solicitudes.filter((s) => s.fechaServ && !['RECHAZADA', 'SIN REGISTRO'].includes(s.estado)).flatMap((s) => {
-    const o = { id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado, transp: s.transportistas.join(', '), c20: cant(s.c20), c40: cant(s.c40) };
+    const o = { id: s.id, origen: 'forms', fecha: s.fechaServ, hora: hora(s.horario), orden: s.orden, cliente: normCli(s.cliente), tipo: tipo(s.tipoCarga), estado: s.estado, transp: s.transportistas.join(', '), c20: cant(s.c20), c40: cant(s.c40), peso: s.peso, bultos: s.cantBultos, tipoBultos: s.tipoBultos };
     const ref = s.fechaSol || s.fechaServ, ct = o.tipo === 'CT';
     // 1) Indicaciones dadas a cada transportista al asignar (tienen prioridad: es lo que realmente se coordinó)
     let r20 = o.c20, r40 = o.c40, partes = [];
@@ -108,11 +127,11 @@ export function panel() {
   const puede = permiso('programar');
   const chip = (o) => {
     const c = o.cancelado ? '#6b7280' : colorCliente(o.cliente);
-    const tit = `N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}${o.parte ? ` · retiro ${o.parte} según ${o.fuente}` : ''}${o.cancelado ? ` · CANCELADO${o.motivoCancel ? `: ${o.motivoCancel}` : ''}` : ''}${o.ajuste ? ' · modificada en el Panel' : ''}${puede ? ' · arrastra para moverla de fecha u hora; ✎ para editar' : ''}`;
+    const tit = `N° ${o.orden} · ${o.cliente} · ${o.tipo}${conts(o).length ? ` (${conts(o).join(' + ')})` : ''}${cargaCS(o).length ? ` (${cargaCS(o).join(' · ')})` : ''}${o.transp ? ` · ${o.transp}` : ''}${o.origen === 'manual' ? ' · ingresada a mano' : ` · ${o.estado}`}${o.parte ? ` · retiro ${o.parte} según ${o.fuente}` : ''}${o.cancelado ? ` · CANCELADO${o.motivoCancel ? `: ${o.motivoCancel}` : ''}` : ''}${o.ajuste ? ' · modificada en el Panel' : ''}${puede ? ' · arrastra para moverla de fecha u hora; ✎ para editar' : ''}`;
     return `<button class="ord${o.origen === 'manual' ? ' man' : ''}${o.cancelado ? ' cancel' : ''}${o.ajuste ? ' aj' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" data-k="${esc(o.clave)}" title="${esc(tit)}">
       ${puede ? '<span class="ord-ed" data-ed role="button" aria-label="Editar programación">✎</span>' : ''}
       ${o.cancelado ? '<em class="cancelado">CANCELADO</em>' : ''}
-      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.ajuste && !o.cancelado ? ' <sup title="Modificada en el Panel">✱</sup>' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
+      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.ajuste && !o.cancelado ? ' <sup title="Modificada en el Panel">✱</sup>' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${cargaCS(o).length ? `<small class="cs-d">⚖️ ${esc(cargaCS(o).join(' · '))}</small>` : ''}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
   };
   $('#vista').innerHTML = `
     <section class="hero"><div>${tituloConExp('Panel de programación')}<p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
@@ -174,13 +193,13 @@ export function panel() {
       horas,
       leyenda: clientes.map((c) => [c, hex6(colorCliente(c))]),
       celdas: Object.fromEntries(Object.entries(celda).map(([k, l]) => [k, l.map((o) => ({ orden: o.orden, parte: o.parte, cliente: o.cliente, color: hex6(colorCliente(o.cliente)),
-        detalle: [o.tipo, ...conts(o)].join(' · '), transp: o.transp, cancelado: o.cancelado, manual: o.origen === 'manual', ajustado: !!o.ajuste }))])),
+        detalle: [o.tipo, ...conts(o), ...cargaCS(o)].join(' · '), transp: o.transp, cancelado: o.cancelado, manual: o.origen === 'manual', ajustado: !!o.ajuste }))])),
       totales: [['Órdenes', claves.map((k) => totDia(k).ord)],
         ['Contenedores', claves.map((k) => { const t = totDia(k); return t.c20 + t.c40 ? `${t.c20 + t.c40} (${[t.c20 ? `${t.c20}×20'` : '', t.c40 ? `${t.c40}×40'` : ''].filter(Boolean).join(' · ')})` : 0; })],
         ['Carga suelta', claves.map((k) => totDia(k).cs)]],
     },
-    tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', "Cont. 20'", "Cont. 40'", 'Transportista', 'Origen', 'Estado', 'Programación'],
-      filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.c20 || '', o.c40 || '', o.transp || '', o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada', o.cancelado ? `Cancelado${o.motivoCancel ? `: ${o.motivoCancel}` : ''}` : o.ajuste ? 'Modificada en el Panel' : o.origen === 'manual' ? 'Ingresada a mano' : 'Según Forms']) },
+    tabla: { cols: ['Fecha', 'Día', 'Horario', 'N° Orden', 'Cliente', 'Tipo', "Cont. 20'", "Cont. 40'", 'Peso bruto (kg)', 'Bultos', 'Transportista', 'Origen', 'Estado', 'Programación'],
+      filas: enRango.sort((a, b) => a.fecha - b.fecha || a.hora.localeCompare(b.hora)).map((o) => [fecha(o.fecha), DIAS[o.fecha.getDay()], o.hora, o.orden, o.cliente, o.tipo, o.c20 || '', o.c40 || '', o.tipo === 'CS' ? pesoKg(o.peso) || '' : '', o.tipo === 'CS' ? (cargaCS(o).find((x) => !x.endsWith(' kg')) || '') : '', o.transp || '', o.origen === 'manual' ? 'Manual' : 'Forms', o.estado || 'Programada', o.cancelado ? `Cancelado${o.motivoCancel ? `: ${o.motivoCancel}` : ''}` : o.ajuste ? 'Modificada en el Panel' : o.origen === 'manual' ? 'Ingresada a mano' : 'Según Forms']) },
   });
 }
 
@@ -203,6 +222,8 @@ async function editar(m = {}) {
       <label>Tipo de carga<select class="inp" name="tipo"><option value="CT"${m.tipo === 'CT' ? ' selected' : ''}>CT · Contenerizada</option><option value="CS"${m.tipo === 'CS' ? ' selected' : ''}>CS · Carga suelta</option></select></label>
       <label>Cont. 20' (cantidad)<input class="inp" type="number" min="0" name="c20" value="${esc(m.c20 || '')}"></label>
       <label>Cont. 40' (cantidad)<input class="inp" type="number" min="0" name="c40" value="${esc(m.c40 || '')}"></label>
+      <label>Peso bruto (kg) · carga suelta<input class="inp" name="peso" inputmode="decimal" value="${esc(m.peso || '')}"></label>
+      <label>Cantidad de bultos · carga suelta<input class="inp" type="number" min="0" name="bultos" value="${esc(m.bultos || '')}"></label>
       <label>Fecha de servicio<input class="inp" type="date" name="fecha" value="${esc(f)}" required></label>
       <label>Horario<input class="inp" type="time" name="hora" value="${esc(m.hora && m.hora !== 'Sin hora' ? m.hora : '')}"></label>
       <label class="ancho">Transportista<input class="inp" name="transp" list="pnlTr" value="${esc(m.transp || '')}" placeholder="(opcional)">${listaTransp()}</label>
