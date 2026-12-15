@@ -145,6 +145,23 @@ function hojaCalendario(wb, rep) {
   return ws;
 }
 
+/** Calendario del Panel en bloques para PowerPoint y PDF: semanas de hasta 7 días (columnas) y, por cada horario,
+    tantas filas como órdenes tenga ese horario el día más cargado (una orden por celda, como en el Excel). */
+function bloquesCalendario(cal, porBloque = 7) {
+  const out = [];
+  for (let i = 0; i < cal.dias.length; i += porBloque) {
+    const dias = cal.dias.slice(i, i + porBloque), idx = dias.map((_, k) => i + k);
+    const horas = cal.horas.map((hr) => {
+      const m = Math.max(1, ...dias.map((d) => (cal.celdas[`${d.iso}|${hr}`] || []).length));
+      return { hr, filas: Array.from({ length: m }, (_, k) => dias.map((d) => (cal.celdas[`${d.iso}|${hr}`] || [])[k] || null)) };
+    }).filter((h) => h.filas.some((f) => f.some(Boolean)) || cal.horas.length <= 12);
+    out.push({ dias, horas, totales: cal.totales.map(([t, v]) => [t, idx.map((j) => v[j])]) });
+  }
+  return out;
+}
+const textoOrden = (o) => [`${o.cancelado ? 'CANCELADO · ' : ''}${o.orden}${o.parte ? `  (${o.parte})` : ''}${o.manual ? ' ✍' : ''}${o.ajustado ? ' *' : ''}`, o.cliente, o.detalle, o.transp ? `> ${o.transp}` : ''].filter(Boolean);
+const rgb = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+
 /* ------------------------------ Excel ------------------------------ */
 export async function excel(rep) {
   const wb = new window.ExcelJS.Workbook(); wb.creator = 'Solicitudes TP · Pacífico';
@@ -197,6 +214,34 @@ export async function ppt(rep) {
       s.addText(String(v), { x, y: y + 0.25, w: 2.95, h: 0.9, fontSize: 30, bold: true, color: CIAN, align: 'center' });
       s.addText(k, { x, y: y + 1.15, w: 2.95, h: 0.6, fontSize: 13, color: '334155', align: 'center' }); });
   }
+  if (rep.calendario) {
+    // Calendario: una diapositiva por semana (fechas en columnas, horarios en filas); si no entra, continúa en otra
+    const MAX = 11; // filas de órdenes por diapositiva
+    bloquesCalendario(rep.calendario).forEach((b) => {
+      const ancho = 12.5, wH = 0.85, wD = (ancho - wH) / b.dias.length;
+      const pags = []; let act = [], n = 0;
+      b.horas.forEach((h) => { if (n && n + h.filas.length > MAX) { pags.push(act); act = []; n = 0; } act.push(h); n += h.filas.length; });
+      pags.push(act);
+      pags.forEach((hs, pi) => {
+        const sl = p.addSlide();
+        sl.addText(`${rep.titulo} · ${b.dias[0].fecha} al ${b.dias[b.dias.length - 1].fecha}${pags.length > 1 ? ` (${pi + 1}/${pags.length})` : ''}`, { x: 0.4, y: 0.15, w: 12.5, h: 0.5, fontSize: 18, bold: true, color: AZUL });
+        sl.addText(rep.calendario.leyenda.flatMap(([c, col]) => [{ text: '■ ', options: { color: col, fontSize: 11 } }, { text: `${c}   `, options: { color: '334155', fontSize: 8, bold: true } }]), { x: 0.4, y: 0.62, w: 12.5, h: 0.3 });
+        const cab = [{ text: 'Horario', options: { bold: true, color: 'FFFFFF', fill: { color: AZUL }, align: 'center', valign: 'middle' } },
+          ...b.dias.map((d) => ({ text: [{ text: d.dia, options: { fontSize: 7, color: 'BAE6FD', breakLine: true } }, { text: `${d.fecha} · ${d.ord} ord.`, options: { fontSize: 9, bold: true, color: 'FFFFFF' } }],
+            options: { fill: { color: d.hoy ? '2563EB' : AZUL }, align: 'center', valign: 'middle' } }))];
+        const filas = [cab];
+        hs.forEach((h) => h.filas.forEach((f, k) => {
+          const row = k === 0 ? [{ text: h.hr, options: { rowspan: h.filas.length, bold: true, color: AZUL, fill: { color: 'E2E8F0' }, align: 'center', valign: 'middle', fontSize: 10 } }] : [];
+          f.forEach((o, i) => row.push(o ? { text: textoOrden(o).map((t, j, l) => ({ text: t, options: { bold: j < 2, fontSize: j === 0 ? 9 : 7, color: 'FFFFFF', breakLine: j < l.length - 1 } })),
+            options: { fill: { color: o.cancelado ? '6B7280' : o.color }, valign: 'top', margin: 0.04 } } : { text: '', options: { fill: { color: b.dias[i].hoy ? 'EFF6FF' : 'FFFFFF' } } }));
+          filas.push(row);
+        }));
+        if (pi === pags.length - 1) b.totales.forEach(([t, v]) => filas.push([{ text: t, options: { bold: true, fontSize: 8, color: 'FFFFFF', fill: { color: CIAN } } },
+          ...v.map((x) => ({ text: String(x), options: { bold: true, fontSize: 8, color: AZUL, fill: { color: 'E0F2FE' }, align: 'center' } }))]));
+        sl.addTable(filas, { x: 0.4, y: 0.98, w: ancho, colW: [wH, ...b.dias.map(() => wD)], fontSize: 8, border: { type: 'solid', color: 'FFFFFF', pt: 1.5 }, autoPage: false, rowH: 0.2 });
+      });
+    });
+  }
   const imgs = []; for (const cv of rep.graficos || []) imgs.push(await imagenAlta(cv));
   (rep.graficos || []).forEach((cv, gi) => { const s = p.addSlide();
     s.addText(cv.dataset.titulo || 'Gráfico', { x: 0.5, y: 0.3, w: 12, h: 0.7, fontSize: 24, bold: true, color: AZUL });
@@ -220,6 +265,38 @@ export async function pdf(rep) {
   d.setFontSize(10); d.setTextColor(125, 211, 252); d.text(`${rep.subtitulo || ''} · Generado ${ahoraTxt()}`, 30, 56);
   let y = 95;
   if (rep.kpis?.length) { d.setTextColor(2, 132, 199); d.setFontSize(10); d.text(rep.kpis.map(([k, v]) => `${k}: ${v}`).join('    ·    '), 30, y, { maxWidth: W - 60 }); y += 22; }
+  if (rep.calendario) {
+    // Calendario por semanas: fechas en columnas, horarios en filas, cada orden en su celda con el color del cliente
+    const ley = rep.calendario.leyenda; let x = 30;
+    d.setFontSize(8); ley.forEach(([c, col]) => { d.setFillColor(...rgb(col)); d.rect(x, y - 7, 8, 8, 'F'); d.setTextColor(51, 65, 85); d.text(c, x + 11, y); x += d.getTextWidth(c) + 26; });
+    y += 10;
+    bloquesCalendario(rep.calendario).forEach((b, bi) => {
+      if (bi) { d.addPage(); y = 30; }
+      const cuerpo = [], meta = [];
+      b.horas.forEach((h) => h.filas.forEach((f, k) => {
+        const row = k === 0 ? [{ content: h.hr, rowSpan: h.filas.length, styles: { fontStyle: 'bold', textColor: [11, 31, 75], fillColor: [226, 232, 240], halign: 'center', valign: 'middle', fontSize: 9 } }] : [];
+        f.forEach((o) => row.push(o ? textoOrden(o).join('\n') : ''));
+        cuerpo.push(row); meta.push({ f, k });
+      }));
+      b.totales.forEach(([t, v]) => { cuerpo.push([{ content: t, styles: { fontStyle: 'bold', fillColor: [2, 132, 199], textColor: 255, fontSize: 7 } }, ...v.map((z) => ({ content: String(z), styles: { fontStyle: 'bold', halign: 'center', fillColor: [224, 242, 254], textColor: [11, 31, 75] } }))]); meta.push(null); });
+      d.autoTable({ startY: y, margin: { left: 30, right: 30 }, theme: 'grid', rowPageBreak: 'avoid',
+        head: [['Horario', ...b.dias.map((x2) => `${x2.dia}\n${x2.fecha} · ${x2.ord} ord.`)]], body: cuerpo,
+        styles: { fontSize: 6.8, cellPadding: 3, lineColor: [255, 255, 255], lineWidth: 1.2, valign: 'top', overflow: 'linebreak' },
+        headStyles: { fillColor: [11, 31, 75], halign: 'center', valign: 'middle', fontSize: 8 },
+        columnStyles: { 0: { cellWidth: 48 } },
+        didParseCell: (c) => {
+          if (c.section === 'head' && c.column.index > 0 && b.dias[c.column.index - 1].hoy) c.cell.styles.fillColor = [37, 99, 235];
+          if (c.section !== 'body') return;
+          const m = meta[c.row.index]; if (!m) return;
+          if (c.column.index === 0) return; // horario (combinado en varias filas)
+          const o = m.f[c.column.index - 1];
+          if (o) { c.cell.styles.fillColor = o.cancelado ? [107, 114, 128] : rgb(o.color); c.cell.styles.textColor = 255; c.cell.styles.fontStyle = 'bold'; }
+          else c.cell.styles.fillColor = b.dias[c.column.index - 1].hoy ? [239, 246, 255] : [248, 250, 252];
+        } });
+      y = d.lastAutoTable.finalY + 20;
+    });
+    d.addPage(); y = 30;
+  }
   const gi = []; for (const cv of (rep.graficos || []).slice(0, 4)) gi.push(await imagenAlta(cv, 1600, 880));
   gi.forEach((img, i) => { const w = (W - 75) / 2, h = w * 0.55, x = 30 + (i % 2) * (w + 15);
     if (i && i % 2 === 0) y += h + 15; d.addImage(img, 'PNG', x, y, w, h); });
@@ -310,7 +387,8 @@ body{padding:0}.rep-doc{max-width:1500px;margin:0 auto;padding:22px 24px 30px}
 .rf-bar button.on{background:rgba(56,189,248,.16);color:var(--acc);border-color:var(--acc)}.rf-n{color:var(--txt2);font-size:12px;margin-left:auto}
 .rf-fil input{width:100%;min-width:70px;padding:5px 8px;font:inherit;font-size:12px;border:1px solid var(--linea);border-radius:7px;background:var(--card);color:var(--txt)}
 th[data-ord]::after{content:' ' attr(data-ord);font-size:10px}
-.rep-vista .decision,.rep-vista .btn,.rep-vista .volver,.rep-vista [data-exp]{display:none!important}
+.rep-vista .decision,.rep-vista .btn,.rep-vista .volver,.rep-vista [data-exp],.rep-vista .ord-ed{display:none!important}
+.rep-vista .ord{cursor:default}
 .rep-vista .pnl-tabla{max-height:none}
 .rep-f{margin-top:22px;color:var(--txt2);font-size:12px;text-align:center}
 .kpi b{overflow-wrap:anywhere}.kpis.chico .kpi b{font-size:20px}
