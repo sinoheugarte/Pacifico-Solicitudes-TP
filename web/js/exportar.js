@@ -163,6 +163,9 @@ const textoOrden = (o) => [`${o.cancelado ? 'CANCELADO · ' : ''}${o.orden}${o.p
 const rgb = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 
 /* ------------------------------ Excel ------------------------------ */
+/** Un número que llegó como texto ("1676", de una respuesta nueva del Forms o de una orden manual) se escribe como número,
+    para que Excel no lo marque como "número almacenado como texto" ni lo alinee distinto. Los que empiezan con 0 se dejan. */
+const numero = (v) => (typeof v === 'string' && /^[1-9]\d{0,9}$/.test(v.trim()) ? +v.trim() : v);
 export async function excel(rep) {
   const wb = new window.ExcelJS.Workbook(); wb.creator = 'Solicitudes TP · Pacífico';
   if (rep.calendario) hojaCalendario(wb, rep); // el Panel abre con el calendario horizontal
@@ -174,7 +177,7 @@ export async function excel(rep) {
   ws.getCell(3, 1).value = (rep.kpis || []).map(([k, v]) => `${k}: ${v}`).join('   ·   '); ws.getCell(3, 1).font = { bold: true, color: { argb: `FF${CIAN}` } };
   const hr = ws.getRow(5); rep.tabla.cols.forEach((c, i) => { const cell = hr.getCell(i + 1); cell.value = c;
     cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${CIAN}` } }; cell.alignment = { vertical: 'middle', wrapText: true }; });
-  rep.tabla.filas.forEach((f, j) => { const r = ws.getRow(6 + j); f.forEach((v, i) => { r.getCell(i + 1).value = v; });
+  rep.tabla.filas.forEach((f, j) => { const r = ws.getRow(6 + j); f.forEach((v, i) => { r.getCell(i + 1).value = numero(v); });
     if (j % 2) r.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } }; }); });
   ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: rep.tabla.cols.length } };
   rep.tabla.cols.forEach((c, i) => { const largo = Math.max(String(c).length, ...rep.tabla.filas.slice(0, 200).map((f) => String(f[i] ?? '').length)); ws.getColumn(i + 1).width = Math.min(45, Math.max(10, largo + 2)); });
