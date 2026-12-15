@@ -131,7 +131,7 @@ export function panel() {
     return `<button class="ord${o.origen === 'manual' ? ' man' : ''}${o.cancelado ? ' cancel' : ''}${o.ajuste ? ' aj' : ''}" style="--c:${c}" data-o="${esc(o.origen)}:${esc(o.id)}" data-k="${esc(o.clave)}" title="${esc(tit)}">
       ${puede ? '<span class="ord-ed" data-ed role="button" aria-label="Editar programación">✎</span>' : ''}
       ${o.cancelado ? '<em class="cancelado">CANCELADO</em>' : ''}
-      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.ajuste && !o.cancelado ? ' <sup title="Modificada en el Panel">✱</sup>' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${cargaCS(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
+      <b>${esc(o.orden)}${o.origen === 'manual' ? ' ✍' : ''}${o.ajuste && !o.cancelado ? ' <sup title="Modificada en el Panel">✱</sup>' : ''}${o.parte ? `<em class="parte">${esc(o.parte)}</em>` : ''}</b><span>${esc(o.cliente)}</span><i>${esc(o.tipo)}</i>${conts(o).map((c) => `<i class="cn">${esc(c)}</i>`).join('')}${cargaCS(o).map((c) => `<i class="cn">${esc(c.replace(/ bultos?$/, ' bul.'))}</i>`).join('')}${o.transp ? `<small>🚚 ${esc(o.transp)}</small>` : ''}</button>`;
   };
   $('#vista').innerHTML = `
     <section class="hero"><div>${tituloConExp('Panel de programación')}<p>Órdenes por fecha y horario de servicio · ${state.demo ? '<b class="demo">Modo demostración</b>' : 'datos del Forms + ingresos manuales'}</p></div>
