@@ -103,7 +103,7 @@ export function panel() {
   destruirGraficos();
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   if (!ndias) ndias = innerWidth < 700 ? 3 : innerWidth < 1200 ? 7 : 14;
-  if (!inicio) inicio = new Date(hoy.getTime() - (ndias >= 7 ? 864e5 : 0));
+  if (!inicio) inicio = new Date(hoy); // el rango empieza hoy
   const dias = Array.from({ length: ndias }, (_, i) => new Date(inicio.getTime() + i * 864e5));
   const claves = dias.map(isoDia);
   const todas = programadas();
@@ -157,8 +157,8 @@ export function panel() {
     </table></div>
     <div class="g pnl-proy"><h3>Proyección · órdenes de los próximos 14 días</h3><div class="gc"><canvas id="gProy" data-titulo="Proyección de órdenes (14 días)"></canvas></div></div>`;
 
-  $$('[data-nav]').forEach((b) => b.onclick = () => { const n = +b.dataset.nav; inicio = n === 0 ? new Date(hoy.getTime() - (ndias >= 7 ? 864e5 : 0)) : new Date(inicio.getTime() + n * ndias * 864e5); panel(); });
-  $$('[data-n]').forEach((b) => b.onclick = () => { ndias = +b.dataset.n; panel(); });
+  $$('[data-nav]').forEach((b) => b.onclick = () => { const n = +b.dataset.nav; inicio = n === 0 ? new Date(hoy) : new Date(inicio.getTime() + n * ndias * 864e5); panel(); });
+  $$('[data-n]').forEach((b) => b.onclick = () => { ndias = +b.dataset.n; inicio = new Date(hoy); panel(); }); // 3/7/14/30 días desde hoy
   const rangoManual = () => { const de = new Date(`${$('#pDe').value}T00:00`), a = new Date(`${$('#pA').value}T00:00`);
     if (isNaN(de) || isNaN(a)) return; const n = Math.round((a - de) / 864e5) + 1;
     if (n < 1) { toast('La fecha "Hasta" debe ser igual o posterior a "Desde"', true); return; }
